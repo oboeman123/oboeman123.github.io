@@ -60,7 +60,16 @@ export default {
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const action = new URL(req.url).pathname.replace(/^\/+|\/+$/g, '') || 'status';
-    if (req.method === 'GET') return action === 'status' ? json({ ok: true, accounts: !!(env.DB && env.SESSION_SECRET) }) : fail('Use the program editor.', 405);
+    if (req.method === 'GET') {
+      if (action === 'status') return json({ ok: true, accounts: !!(env.DB && env.SESSION_SECRET), storage: env.GITHUB_TOKEN ? 'github' : 'cloudflare' });
+      const m = /^program\/([a-z0-9-]{3,50})$/.exec(action);
+      if (m && env.DB && !env.GITHUB_TOKEN) {        // published programs kept in Cloudflare storage; anyone may read them
+        const dir = String(env.PROGRAMS_DIR || 'programs').replace(/\/+$/, '');
+        const doc = await env.DB.get(`file:${dir}/${m[1]}.json`);
+        return new Response(doc || '{"error":"not found"}', { status: doc ? 200 : 404, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json', 'Cache-Control': doc ? 'public, max-age=30' : 'no-store' } });
+      }
+      return fail('Use the program editor.', 405);
+    }
     if (req.method !== 'POST') return fail('Use the program editor.', 405);
     if (!okOrigin) return fail('This website is not allowed to use this service.', 403);
 
@@ -204,12 +213,13 @@ function accounts(env) {
 
 /* ------------------------------ publishing ------------------------------ */
 async function publishing(action, body, env, acct, json, fail) {
-  for (const k of ['GITHUB_TOKEN', 'REPO', 'PROGRAMS_DIR', 'SITE_URL'])
+  for (const k of env.GITHUB_TOKEN ? ['REPO', 'PROGRAMS_DIR', 'SITE_URL'] : ['PROGRAMS_DIR', 'SITE_URL'])
     if (!env[k]) return fail(`The publisher is missing its ${k} setting.`, 500);
+  if (!env.GITHUB_TOKEN && !env.DB) return fail('The publisher needs either a GITHUB_TOKEN setting or a DB storage binding.', 500);
   const slug = String(body.slug || '').toLowerCase();
   if (!SLUG_RE.test(slug) || slug.includes('--')) return fail('Use 3 to 50 lowercase letters, numbers and single dashes for the link name.', 400);
 
-  const gh = github(env), dir = String(env.PROGRAMS_DIR).replace(/\/+$/, '');
+  const gh = env.GITHUB_TOKEN ? github(env) : kvFiles(env), dir = String(env.PROGRAMS_DIR).replace(/\/+$/, '');
   const keyPath = `${dir}/${slug}.key`, progPath = `${dir}/${slug}.json`;
   const user = acct && body.token ? await acct.who(body.token) : null;
   if (body.token && !user) return fail('Please sign in again.', 401);
@@ -292,6 +302,15 @@ function github(env) {
       });
       if (!r.ok && r.status !== 404) throw new Error(`GitHub delete ${r.status}`);
     },
+  };
+}
+
+/* Published files kept in Cloudflare KV, used when no GitHub token is set. Same shape as github(). */
+function kvFiles(env) {
+  return {
+    async get(p, wantText) { const t = await env.DB.get('file:' + p); return t == null ? null : { sha: 'kv', text: wantText ? t : '' }; },
+    async put(p, text) { await env.DB.put('file:' + p, text); },
+    async del(p) { await env.DB.delete('file:' + p); },
   };
 }
 

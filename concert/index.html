@@ -676,7 +676,8 @@ const isOwner=()=>!!(SLUG&&(libBySlug(SLUG)||getPubs()[SLUG]));
 const siteBase=()=>CONF.siteUrl||(location.origin+location.pathname.replace(/[^/]*$/,''));
 const progUrl=k=>siteBase()+'?p='+k;
 async function fetchProgram(k){
-  const urls=[`programs/${k}.json?v=${Date.now()}`];if(CONF.rawBase)urls.push(`${CONF.rawBase}${k}.json?v=${Date.now()}`);
+  const urls=[];if(CONF.publishEndpoint)urls.push(`${CONF.publishEndpoint.replace(/\/+$/,'')}/program/${k}`);
+  urls.push(`programs/${k}.json?v=${Date.now()}`);if(CONF.rawBase)urls.push(`${CONF.rawBase}${k}.json?v=${Date.now()}`);
   for(const u of urls){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&(j.program||j.pages))return j.program||j}}catch(e){}}
   return null;
 }
@@ -1992,7 +1993,7 @@ function shareCard(){
       if(!ACC)try{localStorage.setItem('concert-program-code',code.value.trim())}catch(e){}
       if(j.key)setPub(k,{key:j.key,at:Date.now()});
       it.slug=k;saveDraft();cloudDirty=!!ACC;await cloudSave();
-      toast(live?'Updated. Families see the changes within a minute or two.':'Published! Your link works within a minute or two.');renderEditor();
+      toast(live?'Updated. Families see the changes right away.':'Published! Your link is ready to share.');renderEditor();
     }catch(e){err.textContent=e.message;btn.disabled=false;btn.querySelector('span').textContent=label}
   },{icon:'ul',cls:'gold'});
   c.append(grid(el('div',{class:'fld'},el('label',{for:nid},'Link name'),nm,prev),
