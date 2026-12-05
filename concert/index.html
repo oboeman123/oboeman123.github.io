@@ -179,6 +179,8 @@ h2{font:500 calc(2.05em*var(--dscale))/1.05 var(--display);text-wrap:balance;let
 .share-out{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:620px){.share-out{grid-template-columns:1fr}}
 .qrbox{background:#fff;border-radius:12px;padding:10px;width:200px;height:200px}.qrbox canvas{width:180px;height:180px;display:block;image-rendering:pixelated}
+.slugrow{display:flex;align-items:stretch;min-width:0}.slugrow .pre{display:flex;align-items:center;padding:0 2px 0 12px;background:#1a2440;border:1px solid #29344f;border-right:0;border-radius:10px 0 0 10px;color:#f1d796;font:600 14px ui-monospace,Menlo,monospace;white-space:nowrap;user-select:none}
+.studio .slugrow input[type=text]{border-radius:0 10px 10px 0;min-width:0}
 .linkbox{font:600 15px/1.4 ui-monospace,Menlo,monospace;color:#f1d796;word-break:break-all;background:#0e1527;border:1px solid #2a3553;border-radius:10px;padding:10px 12px}
 .ekey{font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#fff}
 .err{color:#ff9a8a;font-size:14px}
@@ -1953,6 +1955,9 @@ function exportFile(){downloadText(fileName(),JSON.stringify(cfg,null,2),'applic
 function importText(txt){let d;try{d=JSON.parse(txt);d=d&&d.program&&d.program.pages?d.program:d;normalize(d)}catch(e){toast('That file is not a program file.');return false}
   if(homeMode||!CUR){startProgram(d).then(()=>toast('Program imported.'));return true}
   cfg=normalize(d);pending=null;applyTheme();FX.configure(cfg.anim);commit(true);toast('Program loaded.');return true}
+/* Signed-in teachers' links start with their user name, so two teachers never want the same link. */
+const userPrefix=u=>String(u||'').split('@')[0].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,28).replace(/-+$/,'')||'teacher';
+const suggestRest=()=>{const S=cfg.show,y=(S.dateISO||'').slice(0,4);return cleanSlug([S.title||'concert',y].filter(Boolean).join(' ')).replace(/-+$/,'').slice(0,20).replace(/-+$/,'')||'concert'};
 const suggestSlug=()=>{const S=cfg.show,y=(S.dateISO||'').slice(0,4);let b=[S.ensemble&&!/your school/i.test(S.ensemble)?S.ensemble:'',S.title,y].filter(Boolean).join(' ');
   b=b.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50).replace(/-+$/,'');return b||'concert-program'};
 const cleanSlug=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+/,'').slice(0,50);
@@ -1976,14 +1981,16 @@ function shareCard(){
   if(!it){c.append(el('p',{class:'note'},'Open this program from My programs to publish it.'));return c}
   const err=el('div',{class:'err',role:'alert'});
   const nid='f'+(++uid),nm=el('input',{type:'text',id:nid,autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'lincoln-winter-band-2026'});
-  nm.value=live||suggestSlug();if(live)nm.disabled=true;
-  const prev=el('div',{class:'note'});const sp=()=>{prev.textContent=live?'Publishing again replaces the program at this link.':'Link: '+progUrl(nm.value||'…')};
+  const pre=!live&&ACC?userPrefix(ACC.user)+'-':'';
+  nm.value=live||(pre?suggestRest():suggestSlug());if(live)nm.disabled=true;
+  if(pre){nm.maxLength=50-pre.length;nm.placeholder='winter-program'}
+  const prev=el('div',{class:'note'});const sp=()=>{prev.textContent=live?'Publishing again replaces the program at this link.':'Link: '+progUrl(pre+(nm.value.replace(/-+$/,'')||'…'))};
   nm.addEventListener('input',()=>{const p=nm.selectionStart,v=cleanSlug(nm.value);if(v!==nm.value){nm.value=v;try{nm.setSelectionRange(p,p)}catch(e){}}sp()});sp();
   const cid='f'+(++uid),code=el('input',{type:'password',id:cid,autocomplete:'off',placeholder:'From your music department'});code.value=localStorage.getItem('concert-program-code')||'';
   const agree=el('input',{type:'checkbox'});agree.checked=!!live;
   const label=live?'Update published program':'Publish program';
   const btn=sbtn(label,async()=>{
-    err.textContent='';const k=nm.value.replace(/-+$/,'');
+    err.textContent='';const k=pre+nm.value.replace(/-+$/,'');
     if(!slugOk(k)){err.textContent='Use 3 to 50 lowercase letters, numbers and single dashes, for example lincoln-winter-band-2026.';nm.focus();return}
     if(!ACC&&!code.value.trim()){err.textContent='Enter the access code.';code.focus();return}
     if(!agree.checked){err.textContent='Please check the box about student names first.';return}
@@ -1997,7 +2004,7 @@ function shareCard(){
       toast(live?'Updated. Families see the changes right away.':'Published! Your link is ready to share.');renderEditor();
     }catch(e){err.textContent=e.message;btn.disabled=false;btn.querySelector('span').textContent=label}
   },{icon:'ul',cls:'gold'});
-  c.append(grid(el('div',{class:'fld'},el('label',{for:nid},'Link name'),nm,prev),
+  c.append(grid(el('div',{class:'fld'},el('label',{for:nid},'Link name'),pre?el('div',{class:'slugrow'},el('span',{class:'pre',title:'Your user name keeps your links unique'},pre),nm):nm,prev),
     ACC?el('div',{class:'fld'},el('span',{class:'lab'},'Account'),el('div',{class:'note'},'Signed in as '+ACC.user+'. No access code needed.')):el('div',{class:'fld'},el('label',{for:cid},'Access code'),code,el('span',{class:'note'},'Ask whoever shared this site with you.'))),
     el('label',{class:'check'},agree,el('span',null,'I understand the published program, including student names, can be seen by anyone with the link. ',el('span',{class:'note'},'Showing first names with a last initial is safest.'))),
     err,el('div',{class:'addbar'},btn));
