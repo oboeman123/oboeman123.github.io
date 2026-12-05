@@ -2119,7 +2119,7 @@ async function renderHome(skipFetch){
   const items=Object.values(all).sort((a,b)=>(b.updated||0)-(a.updated||0));
   items.forEach(it=>list.append(progCard(it)));
   if(!items.length)list.append(el('p',{class:'note'},ACC?'No programs yet. Press New program to start.':'No programs in this browser yet. Press New program to start, or sign in to see programs saved to your account.'));
-  if(CONF.publishEndpoint)w.append(editCodeCard());
+  if(CONF.publishEndpoint)w.append(editCodeCard(),el('p',{class:'note',style:'text-align:center;margin:6px 0 18px'},el('a',{href:'admin.html',style:'color:#e3c27a'},'Admin page'),' (for the person who runs this site)'));
   const sc=sBody.scrollTop;sBody.textContent='';sBody.append(w);sBody.scrollTop=sc;
   if(ACC&&!skipFetch){try{const j=await callCloud('list',{token:ACC.token});const fresh={};j.programs.forEach(p=>fresh[p.id]=p);
     const changed=JSON.stringify(fresh)!==JSON.stringify(cloudIdx);cloudIdx=fresh;if(changed)renderHome(true)}catch(e){if(e.status===401)renderHome(true)}}
