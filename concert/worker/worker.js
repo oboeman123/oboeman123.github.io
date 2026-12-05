@@ -1,28 +1,47 @@
 /*
-  Concert Program publisher — a Cloudflare Worker.
+  Concert Program publisher and teacher accounts — a Cloudflare Worker.
 
-  Teachers press "Publish" in the program editor. The page sends the program here,
-  and this worker saves it into the GitHub repository as concert/programs/<name>.json.
-  GitHub Pages then serves it at https://<site>/concert/?p=<name>.
+  Publishing: the editor sends a program here and this worker saves it into the GitHub
+  repository as concert/programs/<name>.json. GitHub Pages serves it at <site>/concert/?p=<name>.
 
-  Settings (Cloudflare dashboard → your Worker → Settings → Variables and Secrets):
-    GITHUB_TOKEN     (secret)  fine-grained token: this repository only, Contents: Read and write
-    ACCESS_CODE      (secret)  the code you give teachers so only they can publish
-    REPO             (text)    oboeman123/oboeman123.github.io
-    BRANCH           (text)    master
-    PROGRAMS_DIR     (text)    concert/programs
-    SITE_URL         (text)    https://oboeman123.github.io/concert/
-    ALLOWED_ORIGINS  (text)    https://oboeman123.github.io
+  Accounts (optional): with a KV namespace bound as DB, teachers can sign in. Their programs
+  are kept privately in KV, so they can open them on any device. Published programs remember
+  which account owns them, so only that teacher can update or remove them.
 
-  Routes (all POST with a JSON body):
-    /publish  { slug, code, key?, program }  → { ok, slug, url, key? }   key is returned only the first time
-    /verify   { slug, key }                  → { ok }
-    /delete   { slug, key }                  → { ok }
+  Settings (Cloudflare dashboard → your Worker → Settings):
+    Variables and Secrets
+      GITHUB_TOKEN     (secret)  fine-grained token: this repository only, Contents: Read and write
+      ACCESS_CODE      (secret)  the code you give teachers; needed to create an account or publish without one
+      SESSION_SECRET   (secret)  any long random text; signs sign-in sessions
+      REPO             (text)    oboeman123/oboeman123.github.io
+      BRANCH           (text)    master
+      PROGRAMS_DIR     (text)    concert/programs
+      SITE_URL         (text)    https://oboeman123.github.io/concert/
+      ALLOWED_ORIGINS  (text)    https://oboeman123.github.io
+    Bindings
+      DB               KV namespace (for accounts)
+
+  Routes (POST, JSON body; GET /status):
+    /status                                   → { ok, accounts }
+    /signup   { code, user, password }        → { ok, user, token, recovery }
+    /login    { user, password }              → { ok, user, token }
+    /reset    { user, recovery, password }    → { ok, user, token, recovery }
+    /list     { token }                       → { ok, programs: [{ id, title, slug, updated }] }
+    /load     { token, id }                   → { ok, program, meta }
+    /save     { token, id, program, meta }    → { ok }
+    /remove   { token, id }                   → { ok }
+    /publish  { slug, program, id?, token? | code, key? } → { ok, slug, url, key? }
+    /verify   { slug, key }                   → { ok }
+    /delete   { slug, token? | key }          → { ok }
 */
 
-const MAX_BYTES = 6 * 1024 * 1024;               // programs with an uploaded cover picture are about 0.3–1.5 MB
+const MAX_BYTES = 6 * 1024 * 1024;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/;
+const USER_RE = /^[a-z0-9._@+-]{3,64}$/;
+const ID_RE = /^[a-z0-9]{6,40}$/;
 const RESERVED = new Set(['demo', 'sample', 'admin', 'index', 'programs', 'config', 'test']);
+const SESSION_DAYS = 60;
+const enc = new TextEncoder();
 
 export default {
   async fetch(req, env) {
@@ -31,79 +50,215 @@ export default {
     const okOrigin = !allowed.length || allowed.includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': okOrigin && origin ? origin : (allowed[0] || '*'),
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin',
     };
     const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+    const fail = (error, status) => json({ error }, status);
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (req.method !== 'POST') return json({ error: 'The publisher is running. Use the Publish button in the program editor.' }, 405);
-    if (!okOrigin) return json({ error: 'This website is not allowed to publish here.' }, 403);
-    for (const k of ['GITHUB_TOKEN', 'ACCESS_CODE', 'REPO', 'PROGRAMS_DIR', 'SITE_URL'])
-      if (!env[k]) return json({ error: `The publisher is missing its ${k} setting.` }, 500);
+    const action = new URL(req.url).pathname.replace(/^\/+|\/+$/g, '') || 'status';
+    if (req.method === 'GET') return action === 'status' ? json({ ok: true, accounts: !!(env.DB && env.SESSION_SECRET) }) : fail('Use the program editor.', 405);
+    if (req.method !== 'POST') return fail('Use the program editor.', 405);
+    if (!okOrigin) return fail('This website is not allowed to use this service.', 403);
 
     let body;
     try {
       const text = await req.text();
-      if (text.length > MAX_BYTES) return json({ error: 'This program is too large to publish. Try a smaller cover picture.' }, 413);
-      body = JSON.parse(text);
-    } catch { return json({ error: 'The request could not be read.' }, 400); }
-
-    const slug = String(body.slug || '').toLowerCase();
-    if (!SLUG_RE.test(slug) || slug.includes('--')) return json({ error: 'Use 3 to 50 lowercase letters, numbers and single dashes for the link name.' }, 400);
-
-    const action = new URL(req.url).pathname.replace(/^\/+|\/+$/g, '') || 'publish';
-    const gh = github(env);
-    const dir = String(env.PROGRAMS_DIR).replace(/\/+$/, '');
-    const keyPath = `${dir}/${slug}.key`, progPath = `${dir}/${slug}.json`;
+      if (text.length > MAX_BYTES) return fail('This program is too large. Try a smaller cover picture.', 413);
+      body = JSON.parse(text || '{}');
+    } catch { return fail('The request could not be read.', 400); }
 
     try {
-      const keyFile = await gh.get(keyPath, true);
-      const keyMatches = async () => !!keyFile && keyFile.text.trim() === await sha256(String(body.key || '').trim().toUpperCase());
-
-      if (action === 'verify') {
-        if (!keyFile) return json({ error: 'There is no published program with that link name.' }, 404);
-        return (await keyMatches()) ? json({ ok: true }) : json({ error: 'That edit code does not match this program.' }, 403);
+      const acct = accounts(env);
+      switch (action) {
+        case 'signup': case 'login': case 'reset': case 'list': case 'load': case 'save': case 'remove':
+          if (!acct) return fail('Teacher accounts are not set up on this site yet.', 501);
+          return await acct[action](body, json, fail);
+        case 'publish': case 'verify': case 'delete':
+          return await publishing(action, body, env, acct, json, fail);
+        default: return fail('Unknown action.', 404);
       }
-
-      if (action === 'delete') {
-        if (!keyFile) return json({ error: 'There is no published program with that link name.' }, 404);
-        if (!(await keyMatches())) return json({ error: 'That edit code does not match this program.' }, 403);
-        const prog = await gh.get(progPath, false);
-        if (prog) await gh.del(progPath, prog.sha, `Remove program ${slug}`);
-        await gh.del(keyPath, keyFile.sha, `Remove edit key for ${slug}`);
-        return json({ ok: true });
-      }
-
-      if (action !== 'publish') return json({ error: 'Unknown action.' }, 404);
-      if (String(body.code || '').trim() !== String(env.ACCESS_CODE).trim()) return json({ error: 'That access code is not right.' }, 403);
-      const program = body.program;
-      if (!program || typeof program !== 'object' || !Array.isArray(program.pages) || typeof program.show !== 'object')
-        return json({ error: 'That does not look like a concert program.' }, 400);
-
-      let newKey = null;
-      if (keyFile) {
-        if (!(await keyMatches())) return json({ error: 'That link name is already taken. Choose a different name, such as adding your school name.' }, 409);
-      } else {
-        if (RESERVED.has(slug)) return json({ error: 'That link name is reserved. Choose a different name.' }, 409);
-        newKey = makeKey();
-        // Claim the name first, so two people cannot take the same name at once.
-        await gh.put(keyPath, (await sha256(newKey)) + '\n', null, `Reserve program name ${slug}`);
-      }
-
-      const existing = await gh.get(progPath, false);
-      const doc = { v: 1, slug, updated: new Date().toISOString(), program };
-      await gh.put(progPath, JSON.stringify(doc), existing && existing.sha, `${existing ? 'Update' : 'Publish'} program ${slug}`);
-
-      const url = String(env.SITE_URL).replace(/\/?$/, '/') + '?p=' + slug;
-      return json(newKey ? { ok: true, slug, url, key: newKey } : { ok: true, slug, url });
     } catch (e) {
-      return json({ error: 'GitHub did not accept the change. Try again in a minute. (' + (e.message || e) + ')' }, 502);
+      return fail('Something went wrong. Try again in a minute. (' + (e.message || e) + ')', 502);
     }
   },
 };
+
+/* ------------------------------ accounts ------------------------------ */
+function accounts(env) {
+  if (!env.DB || !env.SESSION_SECRET) return null;
+  const DB = env.DB;
+  const normUser = u => String(u || '').trim().toLowerCase();
+  const pwOk = p => typeof p === 'string' && p.length >= 8 && p.length <= 200;
+
+  async function issue(user, rec) {
+    const exp = Date.now() + SESSION_DAYS * 864e5, payload = `${user}|${exp}|${rec.ver || 1}`;
+    return b64u(enc.encode(payload)) + '.' + await hmac(env.SESSION_SECRET, payload);
+  }
+  async function who(token) {
+    const [a, sig] = String(token || '').split('.');
+    if (!a || !sig) return null;
+    let payload; try { payload = new TextDecoder().decode(unb64u(a)); } catch { return null; }
+    if (!timingSafe(await hmac(env.SESSION_SECRET, payload), sig)) return null;
+    const [user, exp, ver] = payload.split('|');
+    if (Date.now() > +exp) return null;
+    const rec = await DB.get('user:' + user, 'json');
+    return rec && String(rec.ver || 1) === ver ? user : null;
+  }
+  async function tooMany(user) {
+    const n = +(await DB.get('fail:' + user)) || 0;
+    return n >= 8;
+  }
+  async function noteFail(user) {
+    const n = +(await DB.get('fail:' + user)) || 0;
+    await DB.put('fail:' + user, String(n + 1), { expirationTtl: 900 });
+  }
+  const index = async user => (await DB.get('progs:' + user, 'json')) || {};
+  const need = async (b, fail) => { const u = await who(b.token); if (!u) throw Object.assign(new Error('signin'), { signin: true }); return u; };
+  const guard = fn => async (b, json, fail) => {
+    try { return await fn(b, json, fail); }
+    catch (e) { if (e.signin) return fail('Please sign in again.', 401); throw e; }
+  };
+
+  return {
+    signup: guard(async (b, json, fail) => {
+      const user = normUser(b.user);
+      if (String(b.code || '').trim() !== String(env.ACCESS_CODE || '').trim()) return fail('That access code is not right.', 403);
+      if (!USER_RE.test(user)) return fail('Use 3 to 64 letters, numbers, dots, dashes or an email address for your user name.', 400);
+      if (!pwOk(b.password)) return fail('Use a password of at least 8 characters.', 400);
+      if (await DB.get('user:' + user)) return fail('That user name is taken. Sign in instead, or choose another.', 409);
+      const salt = randomText(16), recovery = makeKey(), rsalt = randomText(16);
+      const rec = { salt, hash: await pbkdf2(b.password, salt), rsalt, rhash: await pbkdf2(recovery, rsalt), ver: 1, created: Date.now() };
+      await DB.put('user:' + user, JSON.stringify(rec));
+      return json({ ok: true, user, token: await issue(user, rec), recovery });
+    }),
+    login: guard(async (b, json, fail) => {
+      const user = normUser(b.user);
+      if (await tooMany(user)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+      const rec = user && await DB.get('user:' + user, 'json');
+      if (!rec || !timingSafe(await pbkdf2(String(b.password || ''), rec.salt), rec.hash)) { if (user) await noteFail(user); return fail('That user name and password do not match.', 403); }
+      return json({ ok: true, user, token: await issue(user, rec) });
+    }),
+    reset: guard(async (b, json, fail) => {
+      const user = normUser(b.user);
+      if (await tooMany(user)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+      const rec = user && await DB.get('user:' + user, 'json');
+      const code = String(b.recovery || '').trim().toUpperCase();
+      if (!rec || !timingSafe(await pbkdf2(code, rec.rsalt), rec.rhash)) { if (user) await noteFail(user); return fail('That user name and recovery code do not match.', 403); }
+      if (!pwOk(b.password)) return fail('Use a password of at least 8 characters.', 400);
+      const recovery = makeKey(), salt = randomText(16), rsalt = randomText(16);
+      Object.assign(rec, { salt, hash: await pbkdf2(b.password, salt), rsalt, rhash: await pbkdf2(recovery, rsalt), ver: (rec.ver || 1) + 1 });
+      await DB.put('user:' + user, JSON.stringify(rec));
+      return json({ ok: true, user, token: await issue(user, rec), recovery });
+    }),
+    list: guard(async (b, json, fail) => {
+      const user = await need(b, fail);
+      return json({ ok: true, user, programs: Object.values(await index(user)) });
+    }),
+    load: guard(async (b, json, fail) => {
+      const user = await need(b, fail);
+      if (!ID_RE.test(String(b.id || ''))) return fail('Unknown program.', 400);
+      const { value: program, metadata } = await DB.getWithMetadata(`prog:${user}:${b.id}`, 'json');
+      if (!program) return fail('That program is not in your account.', 404);
+      const meta = (await index(user))[b.id] || { id: b.id };
+      return json({ ok: true, program, meta: { ...meta, updated: (metadata && metadata.updated) || meta.updated || 0 } });
+    }),
+    save: guard(async (b, json, fail) => {
+      const user = await need(b, fail);
+      const id = String(b.id || '');
+      if (!ID_RE.test(id)) return fail('Unknown program.', 400);
+      if (!b.program || typeof b.program !== 'object' || !Array.isArray(b.program.pages)) return fail('That does not look like a concert program.', 400);
+      const idx = await index(user), m = b.meta || {};
+      if (!idx[id] && Object.keys(idx).length >= 200) return fail('Your account is full. Delete some old programs first.', 400);
+      const updated = +m.updated || Date.now();
+      // One write per save: the time goes with the program; the list is rewritten only when its details change.
+      await DB.put(`prog:${user}:${id}`, JSON.stringify(b.program), { metadata: { updated } });
+      const next = {
+        id, title: String(m.title || 'Untitled').slice(0, 120),
+        slug: SLUG_RE.test(m.slug || '') ? m.slug : (m.slug === '' ? '' : (idx[id] && idx[id].slug) || ''),
+        updated,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(m.date || '') ? m.date : '',
+        art: /^[a-z0-9-]{1,40}$/.test(m.art || '') ? m.art : '',
+        color: /^#[0-9a-f]{3,8}$/i.test(m.color || '') ? m.color : '',
+      };
+      const prev = idx[id];
+      if (!prev || ['title', 'slug', 'date', 'art', 'color'].some(k => (prev[k] || '') !== (next[k] || '')) || updated - (prev.updated || 0) > 6 * 3600e3) {
+        idx[id] = next;
+        await DB.put('progs:' + user, JSON.stringify(idx));
+      }
+      return json({ ok: true });
+    }),
+    remove: guard(async (b, json, fail) => {
+      const user = await need(b, fail);
+      const id = String(b.id || ''), idx = await index(user);
+      await DB.delete(`prog:${user}:${id}`);
+      if (idx[id]) { delete idx[id]; await DB.put('progs:' + user, JSON.stringify(idx)); }
+      return json({ ok: true });
+    }),
+    who, index,
+  };
+}
+
+/* ------------------------------ publishing ------------------------------ */
+async function publishing(action, body, env, acct, json, fail) {
+  for (const k of ['GITHUB_TOKEN', 'REPO', 'PROGRAMS_DIR', 'SITE_URL'])
+    if (!env[k]) return fail(`The publisher is missing its ${k} setting.`, 500);
+  const slug = String(body.slug || '').toLowerCase();
+  if (!SLUG_RE.test(slug) || slug.includes('--')) return fail('Use 3 to 50 lowercase letters, numbers and single dashes for the link name.', 400);
+
+  const gh = github(env), dir = String(env.PROGRAMS_DIR).replace(/\/+$/, '');
+  const keyPath = `${dir}/${slug}.key`, progPath = `${dir}/${slug}.json`;
+  const user = acct && body.token ? await acct.who(body.token) : null;
+  if (body.token && !user) return fail('Please sign in again.', 401);
+  const owner = acct ? await env.DB.get('slug:' + slug) : null;
+  const keyFile = await gh.get(keyPath, true);
+  const keyMatches = async () => !!keyFile && !!body.key && keyFile.text.trim() === await sha256(String(body.key).trim().toUpperCase());
+  const mayChange = async () => (user && owner === user) || (!owner && await keyMatches());
+
+  if (action === 'verify') {
+    if (!keyFile) return fail('There is no published program with that link name.', 404);
+    return (await keyMatches()) ? json({ ok: true }) : fail('That edit code does not match this program.', 403);
+  }
+
+  if (action === 'delete') {
+    if (!keyFile && !owner) return fail('There is no published program with that link name.', 404);
+    if (!(await mayChange())) return fail('Only the teacher who published this program can take it offline.', 403);
+    const prog = await gh.get(progPath, false);
+    if (prog) await gh.del(progPath, prog.sha, `Remove program ${slug}`);
+    if (keyFile) await gh.del(keyPath, keyFile.sha, `Remove name reservation for ${slug}`);
+    if (owner) await env.DB.delete('slug:' + slug);
+    return json({ ok: true });
+  }
+
+  // publish
+  if (!user && String(body.code || '').trim() !== String(env.ACCESS_CODE || '').trim()) return fail('That access code is not right.', 403);
+  const program = body.program;
+  if (!program || typeof program !== 'object' || !Array.isArray(program.pages) || typeof program.show !== 'object')
+    return fail('That does not look like a concert program.', 400);
+
+  let newKey = null;
+  if (keyFile || owner) {
+    if (!(await mayChange())) return fail('That link name is already taken. Choose a different name, such as adding your school name.', 409);
+  } else {
+    if (RESERVED.has(slug)) return fail('That link name is reserved. Choose a different name.', 409);
+    newKey = makeKey();
+    await gh.put(keyPath, (await sha256(newKey)) + '\n', null, `Reserve program name ${slug}`);
+  }
+  if (user && owner !== user) await env.DB.put('slug:' + slug, user);
+
+  const existing = await gh.get(progPath, false);
+  await gh.put(progPath, JSON.stringify({ v: 1, slug, updated: new Date().toISOString(), program }), existing && existing.sha, `${existing ? 'Update' : 'Publish'} program ${slug}`);
+
+  if (user && acct && ID_RE.test(String(body.id || ''))) {           // keep the teacher's list in step
+    const idx = await acct.index(user), e = idx[body.id];
+    if (e && e.slug !== slug) { e.slug = slug; await env.DB.put('progs:' + user, JSON.stringify(idx)); }
+  }
+  const url = String(env.SITE_URL).replace(/\/?$/, '/') + '?p=' + slug;
+  return json(newKey ? { ok: true, slug, url, key: newKey } : { ok: true, slug, url });
+}
 
 function github(env) {
   const branch = env.BRANCH || 'master';
@@ -116,46 +271,58 @@ function github(env) {
   };
   const path = p => p.split('/').map(encodeURIComponent).join('/');
   return {
-    // Returns { sha, text } (text only when wanted and the file is small), or null when the file does not exist.
     async get(p, wantText) {
       const r = await fetch(`${base}${path(p)}?ref=${encodeURIComponent(branch)}`, { headers });
       if (r.status === 404) return null;
-      if (!r.ok) throw new Error(`read ${r.status}`);
+      if (!r.ok) throw new Error(`GitHub read ${r.status}`);
       const j = await r.json();
-      return { sha: j.sha, text: wantText && j.content ? fromB64(j.content) : '' };
+      return { sha: j.sha, text: wantText && j.content ? new TextDecoder().decode(unb64(j.content)) : '' };
     },
     async put(p, text, sha, message) {
       const r = await fetch(`${base}${path(p)}`, {
         method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, content: toB64(text), branch, ...(sha ? { sha } : {}) }),
+        body: JSON.stringify({ message, content: b64(enc.encode(text)), branch, ...(sha ? { sha } : {}) }),
       });
-      if (!r.ok) throw new Error(`write ${r.status}`);
+      if (!r.ok) throw new Error(`GitHub write ${r.status}`);
     },
     async del(p, sha, message) {
       const r = await fetch(`${base}${path(p)}`, {
         method: 'DELETE', headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, sha, branch }),
       });
-      if (!r.ok && r.status !== 404) throw new Error(`delete ${r.status}`);
+      if (!r.ok && r.status !== 404) throw new Error(`GitHub delete ${r.status}`);
     },
   };
 }
 
-function toB64(str) {
-  const bytes = new TextEncoder().encode(str);
+/* ------------------------------ helpers ------------------------------ */
+function b64(bytes) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 }
-function fromB64(b64) {
-  const bin = atob(b64.replace(/\s/g, ''));
-  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+const unb64 = s => Uint8Array.from(atob(String(s).replace(/\s/g, '')), c => c.charCodeAt(0));
+const b64u = bytes => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function sha256(text) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(text))); }
+async function hmac(secret, msg) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(msg))));
 }
-async function sha256(text) {
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function pbkdf2(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 10000 }, k, 256));
 }
-// Edit codes look like K7QM-3XPR-9WTD: easy to read aloud, no 0/O or 1/I mix-ups.
+function timingSafe(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const randomText = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+// Codes look like K7QM-3XPR-9WTD: easy to read aloud, no 0/O or 1/I mix-ups.
 function makeKey() {
   const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(12));
   let s = '';

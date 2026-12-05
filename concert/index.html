@@ -182,6 +182,18 @@ h2{font:500 calc(2.05em*var(--dscale))/1.05 var(--display);text-wrap:balance;let
 .linkbox{font:600 15px/1.4 ui-monospace,Menlo,monospace;color:#f1d796;word-break:break-all;background:#0e1527;border:1px solid #2a3553;border-radius:10px;padding:10px 12px}
 .ekey{font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#fff}
 .err{color:#ff9a8a;font-size:14px}
+.home-mode .s-tabs,.home-mode #sPreview,.home-mode #sExport,.home-mode #sImport,.home-mode #sSaved,.home-mode #sHome{display:none}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.pc{display:grid;grid-template-columns:74px minmax(0,1fr);gap:14px;background:#0e1527;border:1px solid #222c47;border-radius:14px;padding:12px;align-items:start}
+.pc.cur{border-color:#e3c27a}
+.pthumb{width:74px;aspect-ratio:5/7;border-radius:6px;background:#334 center/cover no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.4);display:grid;place-items:center;color:rgba(255,255,255,.75);font:600 20px Georgia,serif}
+.pc h4{margin:0 0 4px;font:600 16px/1.25 var(--ui);color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc .meta{font-size:12.5px;color:#9aa5bf;display:grid;gap:3px}
+.pc .acts2{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.badge.ok{background:#16351f;color:#8fe0a6;border-color:#24563a}
+.acct{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.recov{background:#2b2410;border:1px solid #6b5520;border-radius:12px;padding:14px;color:#f3e2b5}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
 #loadMsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--chrome);font:500 17px/1.5 'DM Sans',system-ui,sans-serif}
 .book.intro{animation:bookIn 1.1s cubic-bezier(.2,.8,.2,1) both}
 @keyframes bookIn{from{opacity:0;transform:translateY(34px) scale(.93)}}
@@ -422,6 +434,7 @@ details.paste[open]{display:grid;gap:10px}
     <div class="s-brand"><span class="s-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5a3 3 0 1 1-2-2.83V5l12-2v11.5a3 3 0 1 1-2-2.83V6.36L9 7.7z"/></svg></span>
       <div><h2 id="sTitle">Concert Program Studio</h2><p>Edit details, upload class lists and publish your program</p></div></div>
     <div class="s-acts">
+      <button class="sbtn" id="sHome" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span class="lb">My programs</span></button>
       <span class="saved" id="sSaved" role="status">✓ Saved</span>
       <button class="sbtn" id="sExport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="lb">Export (.json)</span></button>
       <button class="sbtn" id="sImport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></svg><span class="lb">Import (.json)</span></button>
@@ -643,10 +656,23 @@ const DRAFT_KEY='concert-program-draft-v1';
 const CONF=Object.assign({publishEndpoint:'',siteUrl:'',rawBase:''},window.PROGRAM_CONFIG||{});
 const slugOk=x=>/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/.test(x)&&!/--/.test(x);
 let SLUG=(()=>{try{const p=(new URLSearchParams(location.search).get('p')||'').toLowerCase();return slugOk(p)?p:''}catch(e){return''}})();
-const draftKey=()=>DRAFT_KEY+(SLUG?':'+SLUG:'');
+/* ---- My programs: kept in this browser, and in the teacher's account when signed in ---- */
+const LIB_KEY='concert-program-library-v2',PKEY=id=>'concert-program-v2:'+id,ACC_KEY='concert-program-account';
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const ID_OK=x=>/^[a-z0-9]{6,40}$/.test(x||'');
+const newId=()=>(Date.now().toString(36)+Math.random().toString(36).slice(2,9)).replace(/[^a-z0-9]/g,'');
+let LIB=store.get(LIB_KEY,null);
+if(!LIB||!LIB.items){LIB={items:{}};const keys=[];try{for(let i=0;i<localStorage.length;i++)keys.push(localStorage.key(i))}catch(e){}
+  keys.filter(k=>k&&k.startsWith(DRAFT_KEY)).forEach((k,i)=>{const d=store.get(k,null);if(!d||!d.data)return;const id=newId()+i,slug=k.includes(':')?k.slice(k.indexOf(':')+1):'';
+    if(store.set(PKEY(id),d.data))LIB.items[id]={id,title:(d.data.show&&d.data.show.title)||'Untitled',slug,updated:Date.now()}});
+  store.set(LIB_KEY,LIB)}
+const saveLib=()=>store.set(LIB_KEY,LIB);
+let CUR=(()=>{try{const o=new URLSearchParams(location.search).get('open')||'';return ID_OK(o)?o:''}catch(e){return''}})();
+const libBySlug=k=>Object.values(LIB.items).find(x=>x.slug===k);
+let ACC=store.get(ACC_KEY,null),ACCOUNTS=false,cloudIdx={};
 const getPubs=()=>{try{return JSON.parse(localStorage.getItem('concert-program-published')||'{}')||{}}catch(e){return{}}};
 const setPub=(k,v)=>{const p=getPubs();if(v)p[k]=v;else delete p[k];try{localStorage.setItem('concert-program-published',JSON.stringify(p))}catch(e){}};
-const isOwner=()=>!!(SLUG&&getPubs()[SLUG]);
+const isOwner=()=>!!(SLUG&&(libBySlug(SLUG)||getPubs()[SLUG]));
 const siteBase=()=>CONF.siteUrl||(location.origin+location.pathname.replace(/[^/]*$/,''));
 const progUrl=k=>siteBase()+'?p='+k;
 async function fetchProgram(k){
@@ -694,13 +720,25 @@ function normalize(c){
 const wantsEdit=()=>location.hash==='#edit';
 function loadCfg(){
   if(SLUG)return normalize(DEFAULT);
-  if(!DEFAULT.locked||wantsEdit()){
-    try{const d=JSON.parse(localStorage.getItem(draftKey())||'null');if(d&&d.base===DEFAULT.id&&d.data)return normalize(d.data)}catch(e){}
-  }
+  if(CUR&&LIB.items[CUR]){const d=store.get(PKEY(CUR),null);if(d)return normalize(d)}
   return normalize(DEFAULT);
 }
 let cfg=loadCfg();
-function saveDraft(){try{localStorage.setItem(draftKey(),JSON.stringify({base:DEFAULT.id,data:cfg}))}catch(e){}}
+let cloudT=0,cloudDirty=false,roomWarned=false;
+function saveDraft(){
+  if(!CUR)return;
+  const it=LIB.items[CUR]||(LIB.items[CUR]={id:CUR,slug:''}),S=cfg.show,T=THEMES[cfg.theme]||{};
+  Object.assign(it,{title:S.title||'Untitled',updated:Date.now(),date:S.dateISO||'',art:cfg.coverArt||'',color:(cfg.colors&&cfg.colors.cover)||T.cover||''});
+  if(!store.set(PKEY(CUR),cfg)&&!roomWarned){roomWarned=true;toast(ACC?'This browser is out of room, but your account still has your changes.':'This browser is out of room. Delete old programs or sign in to save to your account.')}
+  saveLib();
+  if(ACC){cloudDirty=true;clearTimeout(cloudT);cloudT=setTimeout(cloudSave,45000)}
+}
+async function cloudSave(){
+  clearTimeout(cloudT);if(!ACC||!CUR||!cloudDirty)return;cloudDirty=false;const it=LIB.items[CUR];if(!it)return;
+  try{await callCloud('save',{token:ACC.token,id:CUR,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;saveLib()}
+  catch(e){cloudDirty=e.status!==401}
+}
+addEventListener('pagehide',()=>{if(cloudDirty&&ACC&&CUR&&navigator.sendBeacon){try{const it=LIB.items[CUR];navigator.sendBeacon(CONF.publishEndpoint.replace(/\/+$/,'')+'/save',new Blob([JSON.stringify({token:ACC.token,id:CUR,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,color:it.color}})],{type:'text/plain'}))}catch(e){}}});
 
 const app=$('#app'),stage=$('#stage'),book=$('#book'),shifter=$('#shifter');
 const state={mode:'spread',pw:360,t:0,v:0,rest:0,peel:0,anim:false,B:0,Bv:0,sp:0,grab:{x:.95,y:.8}};
@@ -1910,7 +1948,9 @@ function tabOrder(){
 /* =========== 8. Publish =========== */
 const fileName=()=>(norm(cfg.show.title)||'concert program').replace(/ /g,'-')+'.json';
 function exportFile(){downloadText(fileName(),JSON.stringify(cfg,null,2),'application/json');toast('Program file downloaded.')}
-function importText(txt){try{cfg=normalize(JSON.parse(txt));pending=null;applyTheme();FX.configure(cfg.anim);commit(true);toast('Program loaded.');return true}catch(e){toast('That file is not a program file.');return false}}
+function importText(txt){let d;try{d=JSON.parse(txt);d=d&&d.program&&d.program.pages?d.program:d;normalize(d)}catch(e){toast('That file is not a program file.');return false}
+  if(homeMode||!CUR){startProgram(d).then(()=>toast('Program imported.'));return true}
+  cfg=normalize(d);pending=null;applyTheme();FX.configure(cfg.anim);commit(true);toast('Program loaded.');return true}
 const suggestSlug=()=>{const S=cfg.show,y=(S.dateISO||'').slice(0,4);let b=[S.ensemble&&!/your school/i.test(S.ensemble)?S.ensemble:'',S.title,y].filter(Boolean).join(' ');
   b=b.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50).replace(/-+$/,'');return b||'concert-program'};
 const cleanSlug=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+/,'').slice(0,50);
@@ -1923,66 +1963,162 @@ const copyText=(t,ok)=>{let p;try{p=navigator.clipboard.writeText(t)}catch(e){p=
 async function callCloud(action,body){
   let r;try{r=await fetch(CONF.publishEndpoint.replace(/\/+$/,'')+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw new Error('Could not reach the publishing service. Check your internet connection and try again.')}
   let j={};try{j=await r.json()}catch(e){}
-  if(!r.ok||!j.ok)throw new Error(j.error||('Publishing failed (error '+r.status+').'));
+  if(!r.ok||!j.ok){const er=new Error(j.error||('Something went wrong (error '+r.status+').'));er.status=r.status;
+    if(r.status===401&&ACC){ACC=null;store.del(ACC_KEY);toast('Please sign in again.')}throw er}
   return j;
 }
-function goSlug(k,edit){SLUG=k;history.replaceState(null,'','?p='+k+(edit?'#edit':''));applyTheme()}
 function shareCard(){
-  const pub=SLUG?getPubs()[SLUG]:null;
-  const c=card(pub?'Your program is online':'Publish online',pub?'Share the link or QR code. After you make changes, press Update so families see them.':'Pick a short name for your link. You get a link and a QR code to share with families, with nothing to download.');
+  const it=CUR&&LIB.items[CUR],live=it&&it.slug?it.slug:'',pub=live?(getPubs()[live]||{}):null;
+  const c=card(live?'Your program is online':'Publish online',live?'Share the link or QR code. When you change something, press Update. It replaces the program at the same link.':'Pick a short name for your link. You get a link and a QR code to share with families, with nothing to download.');
   if(!CONF.publishEndpoint){c.append(el('p',{class:'note'},'Online publishing is not set up on this copy of the program. You can still export a program file below.'));return c}
+  if(!it){c.append(el('p',{class:'note'},'Open this program from My programs to publish it.'));return c}
   const err=el('div',{class:'err',role:'alert'});
-  const nid='f'+(++uid),nm=el('input',{type:'text',id:nid,autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'winter-concert-2026'});
-  nm.value=pub?SLUG:(SLUG&&!pub?suggestSlug()+'-copy':suggestSlug());
-  const prev=el('div',{class:'note'});const sp=()=>{prev.textContent='Link: '+progUrl(nm.value||'…')};
+  const nid='f'+(++uid),nm=el('input',{type:'text',id:nid,autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'lincoln-winter-band-2026'});
+  nm.value=live||suggestSlug();if(live)nm.disabled=true;
+  const prev=el('div',{class:'note'});const sp=()=>{prev.textContent=live?'Publishing again replaces the program at this link.':'Link: '+progUrl(nm.value||'…')};
   nm.addEventListener('input',()=>{const p=nm.selectionStart,v=cleanSlug(nm.value);if(v!==nm.value){nm.value=v;try{nm.setSelectionRange(p,p)}catch(e){}}sp()});sp();
   const cid='f'+(++uid),code=el('input',{type:'password',id:cid,autocomplete:'off',placeholder:'From your music department'});code.value=localStorage.getItem('concert-program-code')||'';
-  const agree=el('input',{type:'checkbox'});agree.checked=!!pub;
-  const btn=sbtn(pub?'Update published program':'Publish program',async()=>{
+  const agree=el('input',{type:'checkbox'});agree.checked=!!live;
+  const label=live?'Update published program':'Publish program';
+  const btn=sbtn(label,async()=>{
     err.textContent='';const k=nm.value.replace(/-+$/,'');
     if(!slugOk(k)){err.textContent='Use 3 to 50 lowercase letters, numbers and single dashes, for example lincoln-winter-band-2026.';nm.focus();return}
-    if(!code.value.trim()){err.textContent='Enter the access code.';code.focus();return}
+    if(!ACC&&!code.value.trim()){err.textContent='Enter the access code.';code.focus();return}
     if(!agree.checked){err.textContent='Please check the box about student names first.';return}
     const mine=getPubs()[k];
     btn.disabled=true;btn.querySelector('span').textContent='Publishing…';
     try{
-      const j=await callCloud('publish',{slug:k,code:code.value.trim(),key:mine?mine.key:'',program:cfg});
-      try{localStorage.setItem('concert-program-code',code.value.trim())}catch(e){}
-      setPub(k,{key:j.key||mine.key,at:Date.now()});
-      if(SLUG!==k){const was=draftKey();goSlug(k,true);saveDraft();if(was!==draftKey()&&!was.includes(':'))try{localStorage.removeItem(was)}catch(e){}}
-      else saveDraft();
-      toast(mine?'Updated. Changes appear for families within a minute or two.':'Published! Your link works within a minute or two.');renderEditor();
-    }catch(e){err.textContent=e.message;btn.disabled=false;btn.querySelector('span').textContent=pub?'Update published program':'Publish program'}
+      const j=await callCloud('publish',{slug:k,id:CUR,program:cfg,token:ACC?ACC.token:undefined,code:ACC?undefined:code.value.trim(),key:mine?mine.key:''});
+      if(!ACC)try{localStorage.setItem('concert-program-code',code.value.trim())}catch(e){}
+      if(j.key)setPub(k,{key:j.key,at:Date.now()});
+      it.slug=k;saveDraft();cloudDirty=!!ACC;await cloudSave();
+      toast(live?'Updated. Families see the changes within a minute or two.':'Published! Your link works within a minute or two.');renderEditor();
+    }catch(e){err.textContent=e.message;btn.disabled=false;btn.querySelector('span').textContent=label}
   },{icon:'ul',cls:'gold'});
-  c.append(grid(el('div',{class:'fld'},el('label',{for:nid},'Link name'),nm,prev),el('div',{class:'fld'},el('label',{for:cid},'Access code'),code,el('span',{class:'note'},'Ask whoever shared this site with you.'))),
+  c.append(grid(el('div',{class:'fld'},el('label',{for:nid},'Link name'),nm,prev),
+    ACC?el('div',{class:'fld'},el('span',{class:'lab'},'Account'),el('div',{class:'note'},'Signed in as '+ACC.user+'. No access code needed.')):el('div',{class:'fld'},el('label',{for:cid},'Access code'),code,el('span',{class:'note'},'Ask whoever shared this site with you.'))),
     el('label',{class:'check'},agree,el('span',null,'I understand the published program, including student names, can be seen by anyone with the link. ',el('span',{class:'note'},'Showing first names with a last initial is safest.'))),
     err,el('div',{class:'addbar'},btn));
-  if(pub){
-    const url=progUrl(SLUG),qb=el('div',{class:'qrbox'});
+  if(live){
+    const url=progUrl(live),qb=el('div',{class:'qrbox'});
     drawQR(url,360).then(cv=>qb.append(cv)).catch(()=>qb.append(el('span',{class:'note',style:'color:#333'},'QR code could not load.')));
-    const dl=sbtn('Download QR code',async()=>{try{const cv=await drawQR(url,1200);const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=SLUG+'-qr.png';document.body.append(a);a.click();a.remove()}catch(e){toast('QR code could not load.')}},{icon:'dl',cls:'sm'});
-    const linkA=el('a',{class:'linkbox',href:url,target:'_blank',rel:'noopener'},url);
-    c.append(el('div',{class:'share-out'},qb,el('div',{style:'display:grid;gap:12px;min-width:0'},el('span',{class:'lab'},'Your link'),linkA,
-      el('div',{class:'addbar'},sbtn('Copy link',()=>copyText(url,'Link copied.'),{icon:'copy',cls:'sm gold'}),dl),
-      el('span',{class:'lab'},'Your edit code'),el('div',{class:'row'},el('span',{class:'ekey'},pub.key),sbtn('Copy',()=>copyText(pub.key,'Edit code copied.'),{icon:'copy',cls:'sm'})),
-      el('span',{class:'note'},'Save this code somewhere safe. You need it, with the link name, to change this program from another computer or browser.'))));
-    c.append(el('div',{class:'foot'},el('span',{class:'note'},'Taking it offline deletes it from the website. Your copy here stays.'),
-      sbtn('Take program offline',()=>confirmTwice('unpub','Tap again to remove this program from the website.',async()=>{try{await callCloud('delete',{slug:SLUG,key:pub.key});setPub(SLUG,null);toast('The program is offline.');renderEditor()}catch(e){toast(e.message)}}),{cls:'sm danger'})));
+    const dl=sbtn('Download QR code',async()=>{try{const cv=await drawQR(url,1200);const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=live+'-qr.png';document.body.append(a);a.click();a.remove()}catch(e){toast('QR code could not load.')}},{icon:'dl',cls:'sm'});
+    const side=el('div',{style:'display:grid;gap:12px;min-width:0'},el('span',{class:'lab'},'Your link'),el('a',{class:'linkbox',href:url,target:'_blank',rel:'noopener'},url),
+      el('div',{class:'addbar'},sbtn('Copy link',()=>copyText(url,'Link copied.'),{icon:'copy',cls:'sm gold'}),dl));
+    if(pub&&pub.key)side.append(el('span',{class:'lab'},ACC?'Backup edit code':'Your edit code'),el('div',{class:'row'},el('span',{class:'ekey'},pub.key),sbtn('Copy',()=>copyText(pub.key,'Edit code copied.'),{icon:'copy',cls:'sm'})),
+      el('span',{class:'note'},ACC?'Your account already lets you edit this anywhere. Keep this code as a backup.':'Save this code somewhere safe. You need it, with the link name, to change this program from another computer or browser. Or create an account on the My programs screen.'));
+    c.append(el('div',{class:'share-out'},qb,side));
+    c.append(el('div',{class:'foot'},el('span',{class:'note'},'Taking it offline deletes it from the website. Your copy stays in My programs.'),
+      sbtn('Take program offline',()=>confirmTwice('unpub','Tap again to remove this program from the website.',async()=>{try{await takeOffline(live);it.slug='';saveDraft();cloudDirty=!!ACC;await cloudSave();toast('The program is offline.');renderEditor()}catch(e){toast(e.message)}}),{cls:'sm danger'})));
   }
   return c;
 }
-function openPublishedCard(){
-  const c=card('Edit a program you published','On a new computer or browser? Enter the link name and the edit code you saved.');
+async function takeOffline(k){const p=getPubs()[k];await callCloud('delete',{slug:k,token:ACC?ACC.token:undefined,key:p?p.key:''});setPub(k,null)}
+
+/* ---------------- My programs (home screen) ---------------- */
+let homeMode=false,recoveryShown='',acctTab='in';
+function openHome(){
+  if(CUR){saveDraft();cloudSave()}
+  homeMode=true;CUR='';SLUG='';history.replaceState(null,'',location.pathname);
+  studio.classList.add('open','home-mode');app.inert=true;document.body.classList.add('editing');renderHome();
+}
+function leaveHome(){homeMode=false;studio.classList.remove('home-mode')}
+async function openProgram(id){
+  let data=store.get(PKEY(id),null);const loc=LIB.items[id],c=cloudIdx[id];
+  if(ACC&&(c||(loc&&loc.cloud))){
+    try{const j=await callCloud('load',{token:ACC.token,id});
+      if(!data||!loc||(j.meta&&j.meta.updated||0)>=(loc.updated||0)){data=j.program;LIB.items[id]=Object.assign({},loc||{},j.meta||{},{id,cloud:true});store.set(PKEY(id),data);saveLib()}}
+    catch(e){if(!data){toast(e.message);return}}
+  }
+  if(!data){toast('That program could not be opened.');return}
+  CUR=id;SLUG='';history.replaceState(null,'','?open='+id);
+  cfg=normalize(data);pending=null;lastEdit='cover';state.rest=state.t=0;applyTheme();FX.configure(cfg.anim);rebuild();
+  leaveHome();tab='event';renderEditor();sBody.scrollTop=0;
+}
+function startProgram(data,slug){
+  const id=newId();CUR=id;LIB.items[id]={id,slug:slug||''};cfg=normalize(data);saveDraft();
+  if(ACC){cloudDirty=true;cloudSave()}
+  return openProgram(id);
+}
+async function programData(id){let d=store.get(PKEY(id),null);if(!d&&ACC&&cloudIdx[id]){try{d=(await callCloud('load',{token:ACC.token,id})).program}catch(e){}}return d}
+async function syncUp(){
+  if(!ACC)return 0;let n=0;
+  for(const it of Object.values(LIB.items)){if(cloudIdx[it.id])continue;const d=store.get(PKEY(it.id),null);if(!d)continue;
+    try{await callCloud('save',{token:ACC.token,id:it.id,program:d,meta:{title:it.title,slug:it.slug||'',updated:it.updated||Date.now(),date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;cloudIdx[it.id]=it;n++}catch(e){if(e.status===401)break}}
+  saveLib();return n;
+}
+const ago=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/6e4);if(m<1)return'just now';if(m<60)return m+' min ago';const h2=Math.round(m/60);if(h2<24)return h2+' hr ago';const d=Math.round(h2/24);return d<31?d+' day'+(d>1?'s':'')+' ago':new Date(t).toLocaleDateString()};
+function progCard(it){
+  const local=!!LIB.items[it.id],a=it.art&&it.art!=='custom'?coverById(it.art):null;
+  const th=el('div',{class:'pthumb',style:`background-color:${/^#[0-9a-f]{3,8}$/i.test(it.color||'')?it.color:'#2a3553'};${a?`background-image:url('${artThumb(a)}')`:''}`},a?'':'♪');
+  const dateTxt=it.date?(()=>{try{return new Date(it.date+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}catch(e){return it.date}})():'';
+  const meta=el('div',{class:'meta'},dateTxt?el('span',null,'Concert: '+dateTxt):null,el('span',null,'Edited '+ago(it.updated)),
+    el('div',{class:'row',style:'gap:6px;margin-top:4px'},it.slug?el('span',{class:'badge ok'},'Published'):el('span',{class:'badge'},'Not published'),
+      ACC?(cloudIdx[it.id]?el('span',{class:'badge'},'In your account'):el('span',{class:'badge'},'This device only')):null));
+  const acts=el('div',{class:'acts2'},sbtn('Open',()=>openProgram(it.id),{icon:'edit',cls:'sm gold'}),
+    it.slug?sbtn('Copy link',()=>copyText(progUrl(it.slug),'Link copied.'),{icon:'copy',cls:'sm'}):null,
+    it.slug?el('a',{class:'sbtn sm',href:progUrl(it.slug),target:'_blank',rel:'noopener'},'View'):null,
+    sbtn('Duplicate',async()=>{const d=await programData(it.id);if(!d){toast('That program could not be copied.');return}await startProgram(JSON.parse(JSON.stringify(d)));toast('Copy made. It has its own link when you publish it.')},{icon:'dup',cls:'sm'}),
+    sbtn('Delete',()=>confirmTwice('del-'+it.id,it.slug?'Tap Delete again. This also takes its published link offline.':'Tap Delete again to delete this program.',async()=>{
+      try{if(it.slug)await takeOffline(it.slug)}catch(e){if(e.status!==404){toast(e.message);return}}
+      if(ACC&&cloudIdx[it.id])try{await callCloud('remove',{token:ACC.token,id:it.id})}catch(e){}
+      delete LIB.items[it.id];delete cloudIdx[it.id];store.del(PKEY(it.id));saveLib();toast('Deleted.');renderHome(true)}),{icon:'del',cls:'sm danger'}));
+  return el('div',{class:'pc'},th,el('div',{style:'min-width:0'},el('h4',{title:it.title||'Untitled'},it.title||'Untitled'),meta),acts);
+}
+function accountCard(){
+  const c=card(ACC?'Your account':'Sign in to use your programs anywhere',ACC?'':'With an account, your programs are saved online, so you can open them on any computer, tablet or phone. Without one, programs stay in this browser.');
+  if(!CONF.publishEndpoint||(!ACCOUNTS&&!ACC)){c.querySelector('h3')&&(c.querySelector('h3').textContent='Saved in this browser');
+    const p=c.querySelector('p');if(p)p.textContent='Your programs are saved in this browser. To move one to another computer, export a program file from its Publish tab.';return c}
+  if(recoveryShown){const r=el('div',{class:'recov'});r.append(el('b',null,'Save your recovery code: '),el('span',{class:'ekey',style:'color:#fff'},recoveryShown),el('div',{class:'note',style:'color:#e8d6a6;margin-top:6px'},'You need it, with your user name, if you ever forget your password. Write it down or keep it with your school files.'),
+    el('div',{class:'addbar'},sbtn('Copy code',()=>copyText(recoveryShown,'Recovery code copied.'),{icon:'copy',cls:'sm'}),sbtn('I saved it',()=>{recoveryShown='';renderHome()},{cls:'sm gold'})));c.append(r)}
+  if(ACC){c.append(el('div',{class:'acct'},el('div',null,'Signed in as ',el('b',null,ACC.user),el('div',{class:'note'},'Your programs save to your account as you work.')),
+    el('div',{class:'row'},sbtn('Sign out',()=>{ACC=null;store.del(ACC_KEY);cloudIdx={};renderHome()},{cls:'sm'}),
+      sbtn('Sign out and clear this device',()=>confirmTwice('clear','Tap again. Programs not saved to your account will be lost.',()=>{Object.keys(LIB.items).forEach(id=>{if(cloudIdx[id]){store.del(PKEY(id));delete LIB.items[id]}});saveLib();ACC=null;store.del(ACC_KEY);cloudIdx={};toast('Signed out. This device no longer has your account programs.');renderHome()}),{cls:'sm danger'}))));return c}
+  const seg=el('div',{class:'seg'});[['in','Sign in'],['up','Create account'],['reset','Forgot password']].forEach(([k,l])=>{const b=el('button',{type:'button',class:'chip','aria-pressed':acctTab===k},l);b.addEventListener('click',()=>{acctTab=k;renderHome()});seg.append(b)});
+  const f=(ph,type,ac)=>{const x=el('input',{type,placeholder:ph,'aria-label':ph,autocomplete:ac||'off',autocapitalize:'off',spellcheck:'false'});return x};
+  const user=f('User name or school email','text','username'),pw=f(acctTab==='reset'?'New password (8 or more characters)':'Password',
+    'password',acctTab==='in'?'current-password':'new-password'),code=f(acctTab==='up'?'Access code from your music department':'Recovery code','text');
+  const err=el('div',{class:'err',role:'alert'});
+  const go=sbtn(acctTab==='in'?'Sign in':acctTab==='up'?'Create account':'Set new password',async()=>{
+    err.textContent='';go.disabled=true;
+    try{const body={user:user.value.trim(),password:pw.value};if(acctTab==='up')body.code=code.value.trim();if(acctTab==='reset')body.recovery=code.value.trim();
+      const j=await callCloud(acctTab==='in'?'login':acctTab==='up'?'signup':'reset',body);
+      ACC={user:j.user,token:j.token};store.set(ACC_KEY,ACC);if(j.recovery)recoveryShown=j.recovery;
+      await renderHome(true);const n=await syncUp();if(n)toast(`Added ${n} program${n>1?'s':''} from this device to your account.`);renderHome();
+    }catch(e){err.textContent=e.message;go.disabled=false}},{cls:'gold'});
+  const form=el('form',{style:'display:grid;gap:10px;max-width:440px'},user,acctTab!=='in'?code:null,pw,err,el('div',null,go));
+  form.addEventListener('submit',e=>{e.preventDefault();go.click()});
+  c.append(seg,form);return c;
+}
+function editCodeCard(){
+  const c=card('Have an edit code?','Open a program you published before, using its link name and edit code.');
   const a=el('input',{type:'text',placeholder:'Link name','aria-label':'Link name',autocapitalize:'off',spellcheck:'false'}),b=el('input',{type:'text',placeholder:'Edit code','aria-label':'Edit code',autocapitalize:'characters',spellcheck:'false'}),err=el('div',{class:'err',role:'alert'});
-  const go=sbtn('Open for editing',async()=>{err.textContent='';const k=cleanSlug(a.value).replace(/-+$/,''),key=b.value.trim().toUpperCase();if(!slugOk(k)||!key){err.textContent='Enter both the link name and the edit code.';return}
+  const go=sbtn('Open program',async()=>{err.textContent='';const k=cleanSlug(a.value).replace(/-+$/,''),key=b.value.trim().toUpperCase();if(!slugOk(k)||!key){err.textContent='Enter both the link name and the edit code.';return}
     go.disabled=true;try{await callCloud('verify',{slug:k,key});const prog=await fetchProgram(k);if(!prog)throw new Error('The program is still being set up online. Try again in a minute.');
-      setPub(k,{key,at:Date.now()});goSlug(k,true);cfg=normalize(prog);saveDraft();applyTheme();FX.configure(cfg.anim);bookDirty=true;toast('Program opened.');renderEditor()}catch(e){err.textContent=e.message}go.disabled=false},{cls:'sm gold'});
+      setPub(k,{key,at:Date.now()});const ex=libBySlug(k);if(ex){store.set(PKEY(ex.id),prog);await openProgram(ex.id)}else await startProgram(prog,k);toast('Program opened.')}catch(e){err.textContent=e.message}go.disabled=false},{cls:'sm gold'});
   c.append(grid(a,b),err,el('div',null,go));return c;
 }
+async function renderHome(skipFetch){
+  if(!homeMode)return;
+  sTabs.textContent='';previewFn=null;const w=wrap();
+  const hero=card('Welcome to Concert Program Studio','Start a new program, or open one you made before. Your work saves as you go, and publishing again updates the same link.');
+  hero.append(el('div',{class:'addbar'},sbtn('New program',()=>startProgram(JSON.parse(JSON.stringify(DEFAULT))).then(()=>toast('New program started from the sample. Replace the sample details with yours.')),{icon:'plus',cls:'gold'}),
+    sbtn('Import a program file',()=>$('#sImportFile').click(),{icon:'ul'})));
+  w.append(hero,accountCard());
+  const lc=card('My programs');const list=el('div',{class:'plist'});lc.append(list);w.append(lc);
+  const all=Object.assign({},cloudIdx);Object.values(LIB.items).forEach(it=>{all[it.id]=Object.assign({},cloudIdx[it.id]||{},it,(cloudIdx[it.id]&&(cloudIdx[it.id].updated||0)>(it.updated||0))?{updated:cloudIdx[it.id].updated,title:cloudIdx[it.id].title}:{})});
+  const items=Object.values(all).sort((a,b)=>(b.updated||0)-(a.updated||0));
+  items.forEach(it=>list.append(progCard(it)));
+  if(!items.length)list.append(el('p',{class:'note'},ACC?'No programs yet. Press New program to start.':'No programs in this browser yet. Press New program to start, or sign in to see programs saved to your account.'));
+  if(CONF.publishEndpoint)w.append(editCodeCard());
+  const sc=sBody.scrollTop;sBody.textContent='';sBody.append(w);sBody.scrollTop=sc;
+  if(ACC&&!skipFetch){try{const j=await callCloud('list',{token:ACC.token});const fresh={};j.programs.forEach(p=>fresh[p.id]=p);
+    const changed=JSON.stringify(fresh)!==JSON.stringify(cloudIdx);cloudIdx=fresh;if(changed)renderHome(true)}catch(e){if(e.status===401)renderHome(true)}}
+}
+
 function tabPublish(){
   const w=wrap();
   w.append(shareCard());
-  if(CONF.publishEndpoint&&!(SLUG&&getPubs()[SLUG]))w.append(openPublishedCard());
   const pc=card('Back up your program','Your edits are saved in this browser. Export a program file as a backup, or to move it to another computer.');
   const ta=el('textarea',{rows:5,readonly:'','aria-label':'Program data',style:'font:12px/1.4 ui-monospace,Menlo,monospace'});ta.value=JSON.stringify(cfg);
   pc.append(el('div',{class:'addbar'},sbtn('Export program file',exportFile,{icon:'dl',cls:'gold'}),sbtn('Copy program data',()=>{ta.select();let p;try{p=navigator.clipboard.writeText(ta.value)}catch(e){p=Promise.reject()}p.then(()=>toast('Copied.')).catch(()=>toast('Select the text and copy it.'))},{icon:'copy'})),ta);
@@ -1992,7 +2128,7 @@ function tabPublish(){
   ic.append(el('div',{class:'addbar'},sbtn('Choose program file',()=>$('#sImportFile').click(),{icon:'ul'})),imp,el('div',null,sbtn('Load pasted data',()=>importText(imp.value),{cls:'sm'})));
   w.append(ic);
   const rc=card('Start over');
-  rc.append(el('div',null,sbtn('Reset to the sample program',()=>confirmTwice('reset','Tap again to replace everything with the sample program.',()=>{cfg=normalize(DEFAULT);try{localStorage.removeItem(draftKey())}catch(e){}pending=null;applyTheme();FX.configure(cfg.anim);commit(true);toast('Sample program restored.')}),{cls:'danger'})));
+  rc.append(el('div',null,sbtn('Reset to the sample program',()=>confirmTwice('reset','Tap again to replace everything with the sample program.',()=>{cfg=normalize(DEFAULT);pending=null;applyTheme();FX.configure(cfg.anim);commit(true);toast('Sample program restored.')}),{cls:'danger'})));
   w.append(rc);
   return w;
 }
@@ -2000,6 +2136,7 @@ function tabPublish(){
 const TABS=[['event','1. Event & Cover',tabEvent],['note','2. Director’s Note',tabNote],['rep','3. Repertoire & Ensembles',tabRep],['class','4. Class Lists & Instruments',tabClass],
   ['ack','5. Acknowledgments & Events',tabAck],['look','6. Look & Animation',tabLook],['order','7. Page Order',tabOrder],['publish','8. Publish',tabPublish]];
 function renderEditor(){
+  if(homeMode)return renderHome(true);
   sTabs.textContent='';
   TABS.forEach(([k,l])=>{const b=el('button',{type:'button',role:'tab','aria-selected':tab===k},l);b.addEventListener('click',()=>{if(tab!==k){tab=k;renderEditor();sBody.scrollTop=0}});sTabs.append(b)});
   previewFn=null;
@@ -2010,17 +2147,22 @@ function renderEditor(){
 function openEditor(){studio.classList.add('open');app.inert=true;document.body.classList.add('editing');setSaved(true);renderEditor();setTimeout(()=>{const b=sTabs.querySelector('[aria-selected="true"]');b&&b.focus({preventScroll:true})},60)}
 function closeEditor(){
   studio.classList.remove('open');app.inert=false;document.body.classList.remove('editing');
-  clearTimeout(t1);saveDraft();rebuild();
+  clearTimeout(t1);saveDraft();cloudSave();rebuild();
   let i=-1;if(lastEdit==='cover')i=0;else if(lastEdit)i=P.findIndex(x=>x===lastEdit||x.src===lastEdit);
   if(i>=0)goPage(i,true);
   $('#btnEdit').focus({preventScroll:true});
 }
-$('#btnEdit').addEventListener('click',()=>studioOpen()?closeEditor():openEditor());
+$('#btnEdit').addEventListener('click',()=>{
+  if(studioOpen())return closeEditor();
+  if(SLUG){let it=libBySlug(SLUG);if(!it){const id=newId();it=LIB.items[id]={id,slug:SLUG,title:cfg.show.title,updated:Date.now()};store.set(PKEY(id),cfg);saveLib()}location.href='?open='+it.id+'#edit';return}
+  if(!CUR)return openHome();
+  openEditor()});
+$('#sHome').addEventListener('click',openHome);
 $('#sPreview').addEventListener('click',closeEditor);
 $('#sExport').addEventListener('click',exportFile);
 $('#sImport').addEventListener('click',()=>$('#sImportFile').click());
 $('#sImportFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)importText(await f.text())});
-studio.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest('input,textarea,select'))closeEditor()});
+studio.addEventListener('keydown',e=>{if(e.key==='Escape'&&!homeMode&&!e.target.closest('input,textarea,select'))closeEditor()});
 addEventListener('hashchange',()=>{applyTheme();if(wantsEdit())openEditor()});
 
 /* =====================================================================
@@ -2031,13 +2173,14 @@ addEventListener('hashchange',()=>{applyTheme();if(wantsEdit())openEditor()});
     const msg=el('div',{id:'loadMsg'},'Opening the program…');stage.append(msg);
     const prog=await fetchProgram(SLUG);
     if(!prog){msg.innerHTML='<div>We could not find this program.<br><small style="opacity:.75">If it was published in the last minute or two, refresh the page in a moment.</small></div>';return}
-    msg.remove();
-    let d=null;if(isOwner()){try{d=JSON.parse(localStorage.getItem(draftKey())||'null')}catch(e){}}
-    cfg=normalize(d&&d.data?d.data:prog);
-  }
+    msg.remove();cfg=normalize(prog);
+  }else if(CUR&&!LIB.items[CUR]&&ACC){
+    try{const j=await callCloud('load',{token:ACC.token,id:CUR});store.set(PKEY(CUR),j.program);LIB.items[CUR]=Object.assign({id:CUR},j.meta||{},{cloud:true});saveLib();cfg=normalize(j.program)}catch(e){CUR=''}
+  }else if(CUR&&!LIB.items[CUR])CUR='';
+  if(!SLUG&&CONF.publishEndpoint)fetch(CONF.publishEndpoint.replace(/\/+$/,'')+'/status').then(r=>r.json()).then(j=>{ACCOUNTS=!!j.accounts;if(homeMode)renderHome()}).catch(()=>{});
   new ResizeObserver(()=>layout()).observe(stage);
   applyTheme();layout();FX.configure(cfg.anim);updateUI();
-  if(wantsEdit())openEditor();else playIntro();
+  if(!SLUG&&!CUR)openHome();else if(wantsEdit())openEditor();else playIntro();
 })();
 setTimeout(()=>$('#hint').classList.add('gone'),9000);
 })();
