@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Concert Program admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+:root{--ink:#15233a;--muted:#5b6b82;--line:#d9e3ee;--bg:#f5f8fc;--card:#fff;--accent:#3f78ad;--danger:#b4342c;--ok:#2f7d4f;--ui:'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--ui)}
+header{background:#13304f;color:#e3effa;padding:18px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font:600 26px 'Cormorant Garamond',Georgia,serif;margin:0;flex:1}
+header a,header button{color:#e3effa}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:22px}
+h2{font-size:18px;margin:0 0 4px}
+.hint{color:var(--muted);font-size:13.5px;margin:0 0 14px}
+input[type=text],input[type=password],input[type=search]{font:inherit;padding:9px 11px;border:1px solid #b9c7d6;border-radius:8px;min-width:0}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;font-size:14px;padding:7px 13px;border-radius:8px;border:1px solid #b9c7d6;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+button:hover{background:#eef4fa}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#33669a}
+button.danger{color:var(--danger);border-color:#e3b7b3}
+button.danger:hover{background:#fbeeed}
+button.danger.solid{background:var(--danger);border-color:var(--danger);color:#fff}
+button.link{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;font-size:inherit}
+button:disabled{opacity:.55;cursor:default}
+header button.ghost{background:transparent;border-color:rgba(227,239,250,.5)}
+header button.ghost:hover{background:rgba(255,255,255,.1)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;min-width:150px}
+.stat b{display:block;font-size:26px;font-weight:600}
+.stat span{color:var(--muted);font-size:13px}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+td.num{font-variant-numeric:tabular-nums}
+td.actions{text-align:right}
+td.actions .row{justify-content:flex-end;gap:6px}
+tr.sub td{background:#f8fbfe;border-bottom:1px solid var(--line)}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:#fbeeed;color:var(--danger);margin-left:6px}
+.badge.live{background:#e8f4ec;color:var(--ok)}
+.empty{color:var(--muted);padding:16px 8px}
+.msg{min-height:20px;font-size:14px;margin-top:10px}
+.msg.err{color:var(--danger)}
+.msg.good{color:var(--ok)}
+.code{font:600 20px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;background:#f1f5fa;border:1px dashed #9fb3c8;border-radius:8px;padding:8px 12px;display:inline-block;margin:6px 0}
+ul.progs{margin:0;padding-left:18px}
+ul.progs li{margin:2px 0}
+.small{font-size:13px;color:var(--muted)}
+dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% - 32px);box-shadow:0 20px 60px rgba(10,25,45,.35)}
+dialog::backdrop{background:rgba(10,25,45,.45)}
+dialog h3{margin:0 0 8px;font-size:18px}
+dialog p{margin:0 0 12px}
+dialog .row{justify-content:flex-end;margin-top:16px}
+dialog label.check{display:flex;gap:8px;align-items:flex-start;margin:8px 0}
+dialog input[type=text]{width:100%}
+#login{max-width:420px;margin:60px auto}
+#login form{display:flex;gap:8px}
+#login input{flex:1}
+[hidden]{display:none!important}
+@media (max-width:640px){
+  th.hide-sm,td.hide-sm{display:none}
+  td.actions .row{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Concert Program admin</h1>
+  <a href="./">Open the app</a>
+  <button class="ghost" id="signout" hidden>Sign out</button>
+</header>
+
+<main>
+  <section class="card" id="login">
+    <h2>Admin sign in</h2>
+    <p class="hint">Enter the admin code. It stays signed in until you close this tab.</p>
+    <form id="loginForm">
+      <label for="code" class="small" hidden>Admin code</label>
+      <input type="password" id="code" placeholder="Admin code" autocomplete="current-password" required>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+    <div class="msg err" id="loginMsg" role="alert"></div>
+  </section>
+
+  <div id="app" hidden>
+    <div class="stats" id="stats"></div>
+
+    <div class="row" style="margin-bottom:18px">
+      <input type="search" id="q" placeholder="Search teachers, titles or link names" style="flex:1;min-width:220px" aria-label="Search">
+      <button id="refresh">Refresh</button>
+    </div>
+    <div class="msg" id="appMsg" role="status"></div>
+
+    <section class="card">
+      <h2>Teachers</h2>
+      <p class="hint">Everyone who has created an account. Accounts lock for 15 minutes after 8 wrong passwords.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th>User name</th><th class="hide-sm">Joined</th><th>Programs</th><th class="hide-sm">Last edit</th><th></th></tr></thead>
+        <tbody id="users"></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>Published programs</h2>
+      <p class="hint">Programs anyone with the link can see. Taking one offline removes it from its link; the teacher's own copy stays in their account.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Link name</th><th>Title</th><th class="hide-sm">Teacher</th><th class="hide-sm">Updated</th><th></th></tr></thead>
+        <tbody id="programs"></tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+
+<script>
+(() => {
+  const API = String((window.PROGRAM_CONFIG || {}).publishEndpoint || '').replace(/\/+$/, '');
+  const KEY = 'concert-program-admin';
+  let CODE = sessionStorage.getItem(KEY) || '';
+  let DATA = { users: [], programs: [] };
+  const open = new Set();                      // teachers whose program list is expanded
+  const lists = {};                            // user -> their programs
+
+  const $ = s => document.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') e.className = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    return e;
+  };
+  const day = t => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—'; };
+
+  async function call(action, body = {}) {
+    if (!API) throw new Error('The publishing service address is missing from config.js.');
+    let r;
+    try {
+      r = await fetch(API + '/admin/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, admin: CODE }) });
+    } catch { throw new Error('Could not reach the service. Check your connection and try again.'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) {
+      if (r.status === 403 && action !== 'check') signOut('Your admin code no longer works. Sign in again.');
+      throw new Error(j.error || 'Something went wrong (' + r.status + ').');
+    }
+    return j;
+  }
+  const say = (text, kind = '') => { const m = $('#appMsg'); m.textContent = text; m.className = 'msg ' + kind; };
+
+  function signOut(why) {
+    CODE = ''; sessionStorage.removeItem(KEY);
+    $('#app').hidden = true; $('#signout').hidden = true; $('#login').hidden = false;
+    $('#loginMsg').textContent = why || '';
+    $('#code').value = ''; $('#code').focus();
+  }
+
+  $('#loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true; $('#loginMsg').textContent = '';
+    CODE = $('#code').value.trim();
+    try { await call('check'); sessionStorage.setItem(KEY, CODE); await start(); }
+    catch (er) { CODE = ''; $('#loginMsg').textContent = er.message; }
+    btn.disabled = false;
+  });
+  $('#signout').addEventListener('click', () => signOut());
+  $('#refresh').addEventListener('click', () => load(true));
+  $('#q').addEventListener('input', render);
+
+  async function start() {
+    $('#login').hidden = true; $('#app').hidden = false; $('#signout').hidden = false;
+    await load();
+  }
+  async function load(announce) {
+    say('Loading…');
+    try {
+      DATA = await call('overview');
+      for (const u of [...open]) await loadList(u);
+      say(announce ? 'Up to date.' : '', announce ? 'good' : '');
+    } catch (er) { say(er.message, 'err'); }
+    render();
+  }
+  async function loadList(user) {
+    try { lists[user] = (await call('user', { user })).programs; } catch { lists[user] = null; }
+  }
+
+  function render() {
+    const q = $('#q').value.trim().toLowerCase();
+    const hit = (...xs) => !q || xs.some(x => String(x || '').toLowerCase().includes(q));
+    const { users, programs } = DATA;
+
+    const s = $('#stats'); s.replaceChildren(
+      el('div', { class: 'stat' }, el('b', {}, users.length), el('span', {}, 'teachers')),
+      el('div', { class: 'stat' }, el('b', {}, users.reduce((n, u) => n + u.programs, 0)), el('span', {}, 'saved programs')),
+      el('div', { class: 'stat' }, el('b', {}, programs.length), el('span', {}, 'published')),
+      el('div', { class: 'stat' }, el('b', {}, users.filter(u => u.locked).length), el('span', {}, 'locked accounts')),
+    );
+
+    const ub = $('#users'); ub.replaceChildren();
+    const shownUsers = users.filter(u => hit(u.user, ...(lists[u.user] || []).map(p => p.title)));
+    if (!shownUsers.length) ub.append(el('tr', {}, el('td', { colspan: 5, class: 'empty' }, users.length ? 'No teachers match your search.' : 'No teachers yet.')));
+    for (const u of shownUsers) {
+      const isOpen = open.has(u.user);
+      ub.append(el('tr', {},
+        el('td', {}, u.user, u.locked ? el('span', { class: 'badge' }, 'Locked') : null),
+        el('td', { class: 'hide-sm' }, day(u.created)),
+        el('td', { class: 'num' }, u.programs ? el('button', { class: 'link', 'aria-expanded': String(isOpen), onclick: () => toggle(u.user) }, (isOpen ? 'Hide ' : 'Show ') + u.programs) : '0'),
+        el('td', { class: 'hide-sm' }, u.lastEdit ? day(u.lastEdit) : '—'),
+        el('td', { class: 'actions' }, el('div', { class: 'row' },
+          u.locked ? el('button', { onclick: () => unlock(u.user) }, 'Unlock') : null,
+          el('button', { onclick: () => resetPw(u.user) }, 'Reset password'),
+          el('button', { class: 'danger', onclick: () => delUser(u) }, 'Delete'),
+        )),
+      ));
+      if (isOpen) {
+        const ps = lists[u.user];
+        ub.append(el('tr', { class: 'sub' }, el('td', { colspan: 5 },
+          ps == null ? 'Could not load this teacher’s programs.' :
+          !ps.length ? 'No saved programs.' :
+          el('ul', { class: 'progs' }, ps.map(p => el('li', {},
+            p.title || 'Untitled', ' ',
+            el('span', { class: 'small' }, '· edited ' + day(p.updated)),
+            p.slug && programs.some(x => x.slug === p.slug) ? [' ', el('span', { class: 'badge live' }, 'Published'), ' ', el('a', { href: './?p=' + p.slug, target: '_blank', rel: 'noopener' }, p.slug)] : null,
+          ))),
+        )));
+      }
+    }
+
+    const pb = $('#programs'); pb.replaceChildren();
+    const shownProgs = programs.filter(p => hit(p.slug, p.title, p.owner));
+    if (!shownProgs.length) pb.append(el('tr', {}, el('td', { colspan: 5, class: 'empty' }, programs.length ? 'No published programs match your search.' : 'Nothing is published yet.')));
+    for (const p of shownProgs) {
+      pb.append(el('tr', {},
+        el('td', {}, el('a', { href: p.url, target: '_blank', rel: 'noopener' }, p.slug)),
+        el('td', {}, p.title || '—'),
+        el('td', { class: 'hide-sm' }, p.owner || el('span', { class: 'small' }, 'no account')),
+        el('td', { class: 'hide-sm' }, day(p.updated)),
+        el('td', { class: 'actions' }, el('div', { class: 'row' },
+          el('button', { onclick: e => copy(p.url, e.currentTarget) }, 'Copy link'),
+          el('button', { class: 'danger', onclick: () => unpublish(p) }, 'Take offline'),
+        )),
+      ));
+    }
+  }
+
+  async function toggle(user) {
+    if (open.has(user)) open.delete(user);
+    else { open.add(user); if (!(user in lists)) await loadList(user); }
+    render();
+  }
+
+  async function copy(text, btn) {
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+    catch { prompt('Copy this link:', text); }
+    setTimeout(() => { btn.textContent = 'Copy link'; }, 1500);
+  }
+
+  // A small dialog. fields: build the body; returns the form's values when confirmed, or null.
+  function ask({ title, text, body, ok, danger, validate }) {
+    return new Promise(resolve => {
+      const d = $('#dlg'), f = $('#dlgForm');
+      const err = el('div', { class: 'msg err', role: 'alert' });
+      const okBtn = el('button', { class: danger ? 'danger solid' : 'primary', value: 'ok' }, ok);
+      f.replaceChildren(el('h3', {}, title), text ? el('p', {}, text) : null, ...(body || []), err,
+        el('div', { class: 'row' }, el('button', { value: 'cancel', formnovalidate: true }, 'Cancel'), okBtn));
+      const done = v => { d.close(); resolve(v); };
+      f.onsubmit = e => {
+        e.preventDefault();
+        if (e.submitter && e.submitter.value === 'cancel') return done(null);
+        const vals = Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
+        const problem = validate && validate(vals);
+        if (problem) { err.textContent = problem; return; }
+        done(vals);
+      };
+      d.oncancel = () => resolve(null);
+      d.showModal();
+      (f.querySelector('input') || okBtn).focus();
+    });
+  }
+  function show({ title, body }) {
+    const d = $('#dlg'), f = $('#dlgForm');
+    f.replaceChildren(el('h3', {}, title), ...body, el('div', { class: 'row' }, el('button', { class: 'primary', value: 'ok' }, 'Done')));
+    f.onsubmit = null; d.oncancel = null;
+    d.showModal();
+  }
+
+  async function unlock(user) {
+    try { await call('unlock', { user }); await load(); say(user + ' can sign in again.', 'good'); }
+    catch (er) { say(er.message, 'err'); }
+  }
+
+  async function resetPw(user) {
+    const v = await ask({
+      title: 'Reset password for ' + user,
+      text: 'Choose a new password and give it to the teacher. They will be signed out on every device, and they get a new recovery code.',
+      body: [el('input', { type: 'text', name: 'password', placeholder: 'New password (8 or more characters)', autocomplete: 'off', required: true, minlength: 8 })],
+      ok: 'Reset password',
+      validate: v => v.password.length < 8 ? 'Use at least 8 characters.' : '',
+    });
+    if (!v) return;
+    try {
+      const r = await call('reset-password', { user, password: v.password });
+      show({ title: 'Password reset', body: [
+        el('p', {}, 'Give these to ', el('b', {}, user), ':'),
+        el('p', { class: 'small' }, 'New password'), el('div', { class: 'code' }, v.password),
+        el('p', { class: 'small', style: 'margin-top:10px' }, 'New recovery code (lets them reset their own password next time)'), el('div', { class: 'code' }, r.recovery),
+        el('p', { class: 'small', style: 'margin-top:10px' }, 'This is the only time the recovery code is shown.'),
+      ] });
+      await load();
+    } catch (er) { say(er.message, 'err'); }
+  }
+
+  async function delUser(u) {
+    const live = DATA.programs.filter(p => p.owner === u.user);
+    const v = await ask({
+      title: 'Delete ' + u.user + '?',
+      text: `This deletes the account and its ${u.programs} saved program${u.programs === 1 ? '' : 's'}. It cannot be undone.`,
+      body: [
+        live.length ? el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'unpublish', checked: true }),
+          el('span', {}, `Also take their ${live.length} published program${live.length === 1 ? '' : 's'} offline (${live.map(p => p.slug).join(', ')})`)) : null,
+        el('p', { class: 'small' }, 'Type the user name to confirm:'),
+        el('input', { type: 'text', name: 'confirm', autocomplete: 'off', 'aria-label': 'User name' }),
+      ],
+      ok: 'Delete account', danger: true,
+      validate: v => v.confirm.trim().toLowerCase() !== u.user ? 'Type the user name exactly to confirm.' : '',
+    });
+    if (!v) return;
+    try {
+      const r = await call('delete-user', { user: u.user, unpublish: !!v.unpublish });
+      open.delete(u.user); delete lists[u.user];
+      await load();
+      say(`Deleted ${u.user}` + (r.unpublished.length ? ` and took ${r.unpublished.length} program${r.unpublished.length === 1 ? '' : 's'} offline.` : '.'), 'good');
+    } catch (er) { say(er.message, 'err'); }
+  }
+
+  async function unpublish(p) {
+    const v = await ask({
+      title: 'Take “' + (p.title || p.slug) + '” offline?',
+      text: `The link ?p=${p.slug} will stop working and the name becomes free for anyone. ${p.owner ? 'The teacher keeps their copy and can publish it again.' : ''}`,
+      ok: 'Take offline', danger: true,
+    });
+    if (!v) return;
+    try { await call('unpublish', { slug: p.slug }); await load(); say(p.slug + ' is offline.', 'good'); }
+    catch (er) { say(er.message, 'err'); }
+  }
+
+  if (CODE) start(); else $('#code').focus();
+})();
+</script>
+</body>
+</html>

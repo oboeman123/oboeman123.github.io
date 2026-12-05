@@ -12,6 +12,7 @@
     Variables and Secrets
       GITHUB_TOKEN     (secret)  fine-grained token: this repository only, Contents: Read and write
       ACCESS_CODE      (secret)  the code you give teachers; needed to create an account or publish without one
+      ADMIN_CODE       (secret)  the code for the admin page (admin.html); leave unset to turn the admin page off
       SESSION_SECRET   (secret)  any long random text; signs sign-in sessions
       REPO             (text)    oboeman123/oboeman123.github.io
       BRANCH           (text)    master
@@ -33,6 +34,7 @@
     /publish  { slug, program, id?, token? | code, key? } → { ok, slug, url, key? }
     /verify   { slug, key }                   → { ok }
     /delete   { slug, token? | key }          → { ok }
+    /admin/*  { admin, ... }                  → see admin() below
 */
 
 const MAX_BYTES = 6 * 1024 * 1024;
@@ -88,6 +90,9 @@ export default {
           return await acct[action](body, json, fail);
         case 'publish': case 'verify': case 'delete':
           return await publishing(action, body, env, acct, json, fail);
+        case 'admin/check': case 'admin/overview': case 'admin/user': case 'admin/reset-password':
+        case 'admin/unlock': case 'admin/delete-user': case 'admin/unpublish':
+          return await admin(action.slice(6), body, env, req, json, fail);
         default: return fail('Unknown action.', 404);
       }
     } catch (e) {
@@ -141,7 +146,7 @@ function accounts(env) {
       if (await DB.get('user:' + user)) return fail('That user name is taken. Sign in instead, or choose another.', 409);
       const salt = randomText(16), recovery = makeKey(), rsalt = randomText(16);
       const rec = { salt, hash: await pbkdf2(b.password, salt), rsalt, rhash: await pbkdf2(recovery, rsalt), ver: 1, created: Date.now() };
-      await DB.put('user:' + user, JSON.stringify(rec));
+      await DB.put('user:' + user, JSON.stringify(rec), { metadata: { created: rec.created } });
       return json({ ok: true, user, token: await issue(user, rec), recovery });
     }),
     login: guard(async (b, json, fail) => {
@@ -160,7 +165,7 @@ function accounts(env) {
       if (!pwOk(b.password)) return fail('Use a password of at least 8 characters.', 400);
       const recovery = makeKey(), salt = randomText(16), rsalt = randomText(16);
       Object.assign(rec, { salt, hash: await pbkdf2(b.password, salt), rsalt, rhash: await pbkdf2(recovery, rsalt), ver: (rec.ver || 1) + 1 });
-      await DB.put('user:' + user, JSON.stringify(rec));
+      await DB.put('user:' + user, JSON.stringify(rec), { metadata: { created: rec.created } });
       return json({ ok: true, user, token: await issue(user, rec), recovery });
     }),
     list: guard(async (b, json, fail) => {
@@ -309,9 +314,118 @@ function github(env) {
 function kvFiles(env) {
   return {
     async get(p, wantText) { const t = await env.DB.get('file:' + p); return t == null ? null : { sha: 'kv', text: wantText ? t : '' }; },
-    async put(p, text) { await env.DB.put('file:' + p, text); },
+    async put(p, text) {
+      let metadata;
+      if (p.endsWith('.json')) try { const d = JSON.parse(text); metadata = { updated: d.updated, title: String((d.program.show || {}).title || '').slice(0, 120) }; } catch {}
+      await env.DB.put('file:' + p, text, metadata ? { metadata } : undefined);
+    },
     async del(p) { await env.DB.delete('file:' + p); },
   };
+}
+
+/* ------------------------------ admin ------------------------------ */
+/* For the school's admin page. Every call carries the ADMIN_CODE secret; wrong codes lock that
+   address out for 15 minutes after 10 tries. */
+async function admin(action, b, env, req, json, fail) {
+  if (!env.DB) return fail('Accounts are not set up.', 501);
+  const want = String(env.ADMIN_CODE || '').trim();
+  if (want.length < 8) return fail('The admin page is turned off. Add an ADMIN_CODE secret to the Worker to turn it on.', 501);
+  const DB = env.DB, ip = req.headers.get('CF-Connecting-IP') || 'local', failKey = 'afail:' + ip;
+  const tries = +(await DB.get(failKey)) || 0;
+  if (tries >= 10) return fail('Too many wrong admin codes. Wait 15 minutes and try again.', 429);
+  if (!timingSafe(await sha256(String(b.admin || '').trim()), await sha256(want))) {
+    await DB.put(failKey, String(tries + 1), { expirationTtl: 900 });
+    return fail('That admin code is not right.', 403);
+  }
+  const dir = String(env.PROGRAMS_DIR || 'programs').replace(/\/+$/, '');
+  const site = String(env.SITE_URL || '').replace(/\/?$/, '/');
+  const listAll = async prefix => {
+    const out = []; let cursor;
+    do { const r = await DB.list({ prefix, cursor }); out.push(...r.keys); cursor = r.list_complete ? null : r.cursor; } while (cursor);
+    return out;
+  };
+  const user = String(b.user || '').trim().toLowerCase();
+  const needUser = async () => (USER_RE.test(user) && await DB.get('user:' + user, 'json')) || null;
+  const unpublish = async slug => {
+    await DB.delete(`file:${dir}/${slug}.json`); await DB.delete(`file:${dir}/${slug}.key`); await DB.delete('slug:' + slug);
+  };
+
+  switch (action) {
+    case 'check': return json({ ok: true });
+
+    case 'overview': {
+      const [userKeys, fileKeys, slugKeys, failKeys] = await Promise.all([listAll('user:'), listAll(`file:${dir}/`), listAll('slug:'), listAll('fail:')]);
+      const owners = {};
+      await Promise.all(slugKeys.map(async k => { owners[k.name.slice(5)] = await DB.get(k.name); }));
+      const locked = {};
+      await Promise.all(failKeys.map(async k => { if ((+(await DB.get(k.name)) || 0) >= 8) locked[k.name.slice(5)] = true; }));
+      const users = await Promise.all(userKeys.map(async k => {
+        const name = k.name.slice(5);
+        let created = k.metadata && k.metadata.created;
+        if (!created) { const r = await DB.get(k.name, 'json'); created = r && r.created; }
+        const idx = (await DB.get('progs:' + name, 'json')) || {};
+        const progs = Object.values(idx);
+        return { user: name, created: created || 0, programs: progs.length, lastEdit: Math.max(0, ...progs.map(p => +p.updated || 0)), locked: !!locked[name] };
+      }));
+      const programs = await Promise.all(fileKeys.filter(k => k.name.endsWith('.json')).map(async k => {
+        const slug = k.name.slice(`file:${dir}/`.length, -5);
+        let m = k.metadata;
+        if (!m || !m.title) {
+          try { const d = await DB.get(k.name, 'json'); m = { updated: d.updated, title: (d.program.show || {}).title || '' }; } catch { m = {}; }
+        }
+        return { slug, title: m.title || '', updated: m.updated || '', owner: owners[slug] || '', url: site + '?p=' + slug };
+      }));
+      users.sort((a, b) => a.user.localeCompare(b.user));
+      programs.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+      return json({ ok: true, users, programs });
+    }
+
+    case 'user': {
+      if (!(await needUser())) return fail('There is no teacher with that user name.', 404);
+      const idx = (await DB.get('progs:' + user, 'json')) || {};
+      return json({ ok: true, user, programs: Object.values(idx).sort((a, b) => (b.updated || 0) - (a.updated || 0)) });
+    }
+
+    case 'reset-password': {
+      const rec = await needUser();
+      if (!rec) return fail('There is no teacher with that user name.', 404);
+      if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 200) return fail('Use a password of at least 8 characters.', 400);
+      const recovery = makeKey(), salt = randomText(16), rsalt = randomText(16);
+      Object.assign(rec, { salt, hash: await pbkdf2(b.password, salt), rsalt, rhash: await pbkdf2(recovery, rsalt), ver: (rec.ver || 1) + 1 });
+      await DB.put('user:' + user, JSON.stringify(rec), { metadata: { created: rec.created } });
+      await DB.delete('fail:' + user);
+      return json({ ok: true, user, recovery });
+    }
+
+    case 'unlock': {
+      if (!USER_RE.test(user)) return fail('There is no teacher with that user name.', 404);
+      await DB.delete('fail:' + user);
+      return json({ ok: true });
+    }
+
+    case 'delete-user': {
+      if (!(await needUser())) return fail('There is no teacher with that user name.', 404);
+      const progKeys = await listAll(`prog:${user}:`);
+      for (const k of progKeys) await DB.delete(k.name);
+      const taken = [];
+      for (const k of await listAll('slug:')) {
+        if (await DB.get(k.name) !== user) continue;
+        const slug = k.name.slice(5);
+        if (b.unpublish) { await unpublish(slug); taken.push(slug); } else await DB.delete(k.name);
+      }
+      await DB.delete('progs:' + user); await DB.delete('fail:' + user); await DB.delete('user:' + user);
+      return json({ ok: true, removed: progKeys.length, unpublished: taken });
+    }
+
+    case 'unpublish': {
+      const slug = String(b.slug || '').toLowerCase();
+      if (!SLUG_RE.test(slug)) return fail('Unknown link name.', 400);
+      if (!(await DB.get(`file:${dir}/${slug}.json`)) && !(await DB.get(`file:${dir}/${slug}.key`))) return fail('There is no published program with that link name.', 404);
+      await unpublish(slug);
+      return json({ ok: true });
+    }
+  }
+  return fail('Unknown action.', 404);
 }
 
 /* ------------------------------ helpers ------------------------------ */
