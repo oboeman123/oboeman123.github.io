@@ -171,7 +171,7 @@ dialog input[type=text]{width:100%}
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true; $('#loginMsg').textContent = '';
     CODE = $('#code').value.trim();
-    try { await call('check'); sessionStorage.setItem(KEY, CODE); await start(); }
+    try { await call('check'); sessionStorage.setItem(KEY, CODE); localStorage.setItem('concert-program-admin-device', '1'); await start(); }
     catch (er) { CODE = ''; $('#loginMsg').textContent = er.message; }
     btn.disabled = false;
   });
