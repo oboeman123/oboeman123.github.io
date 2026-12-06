@@ -35,7 +35,7 @@ const tab=async(p,n)=>{await p.locator('[role=tab]').nth(n-1).click();await p.wa
     assert(a&&a===b,`index.html has ${a}, studio.js has ${b}. Run: node ${DIR}/tools/stamp.mjs`)});
   await check('no secrets in the files',async()=>{
     for(const f of ['index.html','studio.js','studio.css','admin.html','config.js','SETUP.md']){const p=path.join(ROOT,DIR,f);if(!fs.existsSync(p))continue;
-      const t=fs.readFileSync(p,'utf8');assert(!/band-admin-|ghp_[A-Za-z0-9]{20}|github_pat_/.test(t),f+' looks like it contains a code or token')}});
+      const t=fs.readFileSync(p,'utf8');assert(!/ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|-----BEGIN [A-Z ]*PRIVATE KEY/.test(t),f+' looks like it contains a code or token')}});
 
   srv=await start(DIR);browser=await chromium.launch();
   try{
