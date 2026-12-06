@@ -1,0 +1,27 @@
+# Runs the automatic checks (tests/smoke.mjs) on the test copy and the live copy after every change.
+# A failure shows as a red mark on the commit, and GitHub emails the repository owner.
+name: Checks
+on:
+  push:
+    branches: [master]
+    paths: ['concert/**', 'concert-test/**', 'tests/**', '.github/workflows/**']
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [concert-test, concert]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the test browser
+        working-directory: tests
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Check ${{ matrix.site }}
+        working-directory: tests
+        run: node smoke.mjs ${{ matrix.site }}

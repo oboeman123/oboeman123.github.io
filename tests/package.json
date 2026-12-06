@@ -1,0 +1,8 @@
+{
+  "name": "concert-program-tests",
+  "private": true,
+  "type": "module",
+  "description": "Automatic checks for the concert program app. See README.md.",
+  "scripts": { "test": "node smoke.mjs concert-test" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
