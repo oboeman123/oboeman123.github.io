@@ -1,4 +1,4 @@
-# Runs the automatic checks (tests/smoke.mjs) on the test copy and the live copy after every change.
+# Runs the automatic checks (tests/smoke.mjs) on the test copy after every change.
 # A failure shows as a red mark on the commit, and GitHub emails the repository owner.
 name: Checks
 on:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        site: [concert-test, concert]
+        site: [concert-test]   # the live copy is checked by "Make test copy live" before and after it changes
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
