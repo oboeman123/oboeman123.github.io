@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Concert Program</title>
+<script src="config.js"></script>
+<script>
+/* Start downloading a published program right away, before the rest of the page and its fonts load. */
+window.__loadProgram=k=>{const C=window.PROGRAM_CONFIG||{},urls=[];
+  if(C.publishEndpoint&&!/^(demo|sample|admin|index|programs|config|test)$/.test(k))urls.push(C.publishEndpoint.replace(/\/+$/,'')+'/program/'+k);   // names the publisher never uses
+  urls.push('programs/'+k+'.json?v='+Date.now());if(C.rawBase)urls.push(C.rawBase+k+'.json?v='+Date.now());
+  return(async()=>{let reached=false;
+    for(const u of urls){try{const r=await fetch(u,{cache:'no-store'});reached=true;if(r.ok){const j=await r.json();if(j&&(j.program||j.pages))return j.program||j}}catch(e){}}
+    return reached?null:undefined})()};   // null: not found; undefined: no connection
+try{const k=(new URLSearchParams(location.search).get('p')||'').toLowerCase();
+  if(/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/.test(k)&&!k.includes('--'))window.__prog={k,p:window.__loadProgram(k)}}catch(e){}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;700&family=DM+Serif+Display&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Lora:ital,wght@0,400;0,500;1,400&family=Pinyon+Script&display=swap" rel="stylesheet">
@@ -32,7 +44,7 @@ button{font:inherit;color:inherit}
 #app.sheet-open #fx{z-index:1}
 
 .topbar{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:max(10px,env(safe-area-inset-top)) 16px 4px}
+  padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 4px max(16px,env(safe-area-inset-left))}
 .brand{flex:1;font-size:13px;letter-spacing:.14em;text-transform:uppercase;opacity:.8;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools{display:flex;gap:8px;position:relative}
 .cbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 12px;border-radius:22px;
@@ -46,7 +58,7 @@ button{font:inherit;color:inherit}
 .cbtn .lbl{display:none}
 @media(min-width:620px){.cbtn .lbl{display:inline}}
 
-#stage{position:relative;z-index:2;min-height:0;touch-action:none;display:grid;place-items:center;overflow:hidden;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage{position:relative;z-index:2;min-height:0;touch-action:pinch-zoom;display:grid;place-items:center;overflow:hidden;cursor:grab;user-select:none;-webkit-user-select:none}
 #stage.dragging{cursor:grabbing}
 .book{position:relative;width:calc(var(--pw)*var(--cols,2));height:calc(var(--pw)*1.4)}
 .shifter{position:absolute;inset:0;perspective:calc(var(--pw)*3.4);perspective-origin:50% 45%}
@@ -73,7 +85,7 @@ button{font:inherit;color:inherit}
 .cf,.cb{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .cb{transform:rotateY(180deg)}
 .cf>.page,.cb>.page{position:absolute;top:0;left:0;width:var(--pw);height:calc(var(--pw)*1.4)}
-.cf>.sh,.cb>.sh{position:absolute;inset:0;background:#0a0e1e;opacity:0;pointer-events:none}
+.cf>.sh,.cb>.sh{position:absolute;inset:0;background:#0a0e1e;opacity:0;pointer-events:none;will-change:opacity}
 /* ---------- pages ---------- */
 .page{position:absolute;inset:0;font-size:calc(var(--pw)/25);color:var(--ink);font-family:var(--body);background:var(--paper)}
 .page::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;mix-blend-mode:multiply;
@@ -207,6 +219,7 @@ h2{font:500 calc(2.05em*var(--dscale))/1.05 var(--display);text-wrap:balance;let
 .ttl .fit1{position:relative}
 .glint{display:none}
 .shine .glint{display:block;position:absolute;inset:0;color:transparent!important;-webkit-text-fill-color:transparent;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.95) 50%,transparent 60%) no-repeat!important;background-size:300% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;animation:glint 6.5s ease-in-out 1.2s infinite;pointer-events:none}
+.book:not(.atcover) .glint,body.editing #app .glint{animation-play-state:paused}
 @keyframes glint{0%{background-position:120% 0}22%,100%{background-position:-20% 0}}
 @media (prefers-reduced-motion:reduce){.shine .glint{display:none}.book.intro{animation:none}}
 .menu{position:absolute;right:0;top:calc(100% + 8px);width:min(300px,calc(100vw - 32px));max-height:min(60vh,420px);overflow:auto;
@@ -352,6 +365,7 @@ h2{font:500 calc(2.05em*var(--dscale))/1.05 var(--display);text-wrap:balance;let
 .dtrow{display:grid;gap:14px 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:end}
 .shows{font-size:13px;color:#93a0ba}.shows b{color:#f3d798;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 .tr.cl-r{grid-template-columns:26px minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1.4fr) 72px 40px}
+.tr.cl-r:not(.hd){content-visibility:auto;contain-intrinsic-size:auto 44px}   /* long rosters: rows off screen skip layout */
 .tr.hd{font-size:11.5px;color:#8995b0;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 .tr .num{color:#68748f;text-align:center;font-variant-numeric:tabular-nums;font-size:13px}
 .tr .ra{display:flex}
@@ -391,6 +405,7 @@ details.paste[open]{display:grid;gap:10px}
   .card{padding:16px 14px}
   .tbar{top:-17px}
   .tr,.tr.cl-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tr.cl-r:not(.hd){contain-intrinsic-size:auto 148px}
   .tr.hd,.tr .num{display:none}
   .tr .t{grid-column:1/-1}
   .tr .ra{grid-column:1/-1;justify-content:flex-end;margin-top:-4px}
@@ -398,7 +413,7 @@ details.paste[open]{display:grid;gap:10px}
   .tr{padding-bottom:10px;border-bottom:1px solid #1f2843}
   .pv-r{grid-template-columns:auto minmax(0,1fr)}.pv-r>.meta,.pv-r>select{grid-column:2}
 }
-@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}.page *{transition:none!important}}
 </style>
 </head>
 <body>
@@ -449,14 +464,13 @@ details.paste[open]{display:grid;gap:10px}
 </div>
 <div class="toast" id="sToast" role="status" aria-live="polite"></div>
 
-<script src="config.js"></script>
 <script>
 (()=>{
 'use strict';
 const $=(s,r=document)=>r.querySelector(s);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const rnd=(a,b)=>a+Math.random()*(b-a);
-const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RMQ=matchMedia('(prefers-reduced-motion: reduce)');let REDUCED=RMQ.matches;
 const h=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paras=s=>h(s).split(/\n{2,}/).filter(x=>x.trim()).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
 function el(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(k==='class')e.className=attrs[k];else if(attrs[k]!==false&&attrs[k]!=null)e.setAttribute(k,attrs[k])}kids.flat().forEach(c=>e.append(c&&c.nodeType?c:document.createTextNode(c==null?'':c)));return e}
@@ -550,10 +564,18 @@ const THEMES={
 };
 COVERS.forEach(c=>{THEMES['art-'+c.id]=Object.assign({hidden:true,name:c.name,desc:'Colors matched to the '+c.name.toLowerCase()+' artwork',anim:c.anim},c.scheme)});
 let CUSTOM=null;
+const own=(m,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(m,k);
+const isColor=v=>typeof v==='string'&&/^(#[0-9a-f]{3,8}|[a-z]{3,20}|(rgb|hsl)a?\([\d.,%\s/a-z]+\))$/i.test(v.trim());
+/* Only accept what the editor itself creates: a base64 picture and plain color values, so a shared file cannot inject markup. */
+function cleanScheme(sc){const o={};if(!sc||typeof sc!=='object')return o;
+  ['paper','ink','accent','cover','foil','chrome'].forEach(k=>{if(isColor(sc[k]))o[k]=sc[k].trim()});
+  if(Array.isArray(sc.stage)&&sc.stage.length===2&&sc.stage.every(isColor))o.stage=sc.stage.map(x=>x.trim());
+  if(own(EMBLEMS,sc.emblem))o.emblem=sc.emblem;if(own(ANIMS,sc.anim))o.anim=sc.anim;return o}
 function setCustom(ca){
-  if(!ca||typeof ca.src!=='string'||!/^data:image\//.test(ca.src)){CUSTOM=null;delete THEMES.custom;return}
-  CUSTOM={id:'custom',name:'Your artwork',cat:'Your art',pos:'center',ink:ca.panel==='dark'?'#f4ecff':'#26211c',panel:ca.panel||'light',theme:'custom',src:ca.src};
-  THEMES.custom=Object.assign({hidden:true,name:'Your artwork',desc:'Colors matched to your artwork',emblem:'notes',anim:'sparkles'},ca.scheme||{});
+  if(!ca||typeof ca.src!=='string'||!/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(ca.src)){CUSTOM=null;delete THEMES.custom;return}
+  const pn=ca.panel==='dark'?'dark':'light';
+  CUSTOM={id:'custom',name:'Your artwork',cat:'Your art',pos:'center',ink:pn==='dark'?'#f4ecff':'#26211c',panel:pn,theme:'custom',src:ca.src};
+  THEMES.custom=Object.assign({},THEMES.winter,{hidden:true,name:'Your artwork',desc:'Colors matched to your artwork',emblem:'notes',anim:'sparkles'},cleanScheme(ca.scheme));
 }
 const FONTS={
   classic:{name:'Classic',display:"'Cormorant Garamond',Georgia,serif",body:"'EB Garamond',Georgia,serif",scale:1},
@@ -565,7 +587,7 @@ const ANIMS={none:'None',snow:'Snowfall',leaves:'Falling leaves',petals:'Petals'
 const EMBLEMS={snowflake:'Snowflake',star:'Starburst',laurel:'Laurel',notes:'Music staff',leaf:'Leaf',flower:'Flower',none:'None'};
 const SCHEMA={
   welcome:{label:'Welcome note',blank:{heading:'Welcome',body:'',sign:''},fields:[['heading','Heading'],['body','Message','area'],['sign','Signed by']]},
-  program:{label:'Program page',blank:{heading:'Ensemble name',sub:'Conducted by …',items:[{title:'',composer:'',detail:'',note:''}]},
+  program:{label:'Program page',blank:{heading:'Ensemble name',conductor:null,honor:null,verb:'Conducted by',items:[{title:'',composer:'',detail:'',note:''}]},
     fields:[['heading','Heading'],['sub','Subheading'],['items','Pieces','list',[['title','Title'],['composer','Composer'],['detail','Performers or details'],['time','Length (for example 3:20)'],['note','Program note (opens when a piece is tapped)','area']],'Add piece','title']]},
   roster:{label:'Simple roster',blank:{heading:'Our Performers',groups:[{name:'',members:''}]},fields:[['heading','Heading'],['groups','Groups','list',[['name','Group name'],['members','Members','area']],'Add group','name']]},
   events:{label:'Upcoming events',blank:{heading:'Coming Up',items:[{date:'',title:'',detail:''}]},fields:[['heading','Heading'],['items','Events','list',[['date','Date (for example Mar 12)'],['title','Event'],['detail','Details']],'Add event','title']]},
@@ -587,7 +609,7 @@ function properCase(s){
     if(/^(ii|iii|iv)$/i.test(w))return w.toUpperCase();
     const caps=w===w.toUpperCase()||(w.length>3&&w.slice(2)===w.slice(2).toUpperCase()&&/[A-Z]/.test(w.slice(2)));
     if(!caps&&w!==w.toLowerCase())return w;                          // mixed case on purpose (McKenzie, DeShawn)
-    w=w.toLowerCase().replace(/(^|[-'’.])([a-z\u00df-\u00ff])/g,(m,a,b)=>a+b.toUpperCase());
+    w=w.toLowerCase().replace(/(^|[-'’.])(\p{Ll})/gu,(m,a,b)=>a+b.toUpperCase());
     return w.replace(/^Mc([a-z])/,(m,b)=>'Mc'+b.toUpperCase());
   }).join(' ');
 }
@@ -617,9 +639,10 @@ function splitName(raw){
 function fmtName(m,f){
   const first=properCase(m.first),last=properCase(m.last);
   if(f==='first'||!last)return first||last;
-  if(f==='initial'&&first)return first+' '+last[0].toUpperCase()+'.';
+  if(f==='initial'&&first)return first+' '+[...last][0].toUpperCase()+'.';
   return(first+' '+last).trim();
 }
+const MONTHS_L=['January','February','March','April','May','June','July','August','September','October','November','December'],DAYS_L=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 function parseDateText(t){
   const m=/([A-Za-z]{3,})\.?\s+(\d{1,2})(?:,?\s*(\d{4}))?/.exec(t||'');if(!m)return'';
@@ -635,8 +658,8 @@ function parseTimeText(t){
 }
 function fmtDate(S){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(S.dateISO||'');if(!m)return S.date||'';
-  const o={month:'long',day:'numeric'};if(S.showWeekday!==false)o.weekday='long';if(S.showYear)o.year='numeric';
-  return new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString('en-US',o);
+  const d=new Date(+m[1],+m[2]-1,+m[3]);   // same text as toLocaleDateString('en-US'), without its slow first call
+  return(S.showWeekday!==false?DAYS_L[d.getDay()]+', ':'')+MONTHS_L[d.getMonth()]+' '+d.getDate()+(S.showYear?', '+d.getFullYear():'');
 }
 function fmtTime(t){const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');if(!m)return t||'';const H=+m[1];return`${H%12||12}:${m[2]} ${H>=12?'PM':'AM'}`}
 const whenLine=S=>[fmtDate(S),fmtTime(S.time)].filter(Boolean).join(' · ');
@@ -660,7 +683,7 @@ const slugOk=x=>/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/.test(x)&&!/--/.test(x);
 let SLUG=(()=>{try{const p=(new URLSearchParams(location.search).get('p')||'').toLowerCase();return slugOk(p)?p:''}catch(e){return''}})();
 /* ---- My programs: kept in this browser, and in the teacher's account when signed in ---- */
 const LIB_KEY='concert-program-library-v2',PKEY=id=>'concert-program-v2:'+id,ACC_KEY='concert-program-account';
-const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){const t=JSON.stringify(v);try{localStorage.setItem(k,t);return true}catch(e){try{localStorage.removeItem('concert-program-last');localStorage.setItem(k,t);return true}catch(e2){return false}}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const ID_OK=x=>/^[a-z0-9]{6,40}$/.test(x||'');
 const newId=()=>(Date.now().toString(36)+Math.random().toString(36).slice(2,9)).replace(/[^a-z0-9]/g,'');
 let LIB=store.get(LIB_KEY,null);
@@ -677,11 +700,13 @@ const setPub=(k,v)=>{const p=getPubs();if(v)p[k]=v;else delete p[k];try{localSto
 const isOwner=()=>!!(SLUG&&(libBySlug(SLUG)||getPubs()[SLUG]));
 const siteBase=()=>CONF.siteUrl||(location.origin+location.pathname.replace(/[^/]*$/,''));
 const progUrl=k=>siteBase()+'?p='+k;
+/* The download started in the page head. The last program opened is kept so its link still opens without a connection. */
+const LAST_KEY='concert-program-last';
 async function fetchProgram(k){
-  const urls=[];if(CONF.publishEndpoint)urls.push(`${CONF.publishEndpoint.replace(/\/+$/,'')}/program/${k}`);
-  urls.push(`programs/${k}.json?v=${Date.now()}`);if(CONF.rawBase)urls.push(`${CONF.rawBase}${k}.json?v=${Date.now()}`);
-  for(const u of urls){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&(j.program||j.pages))return j.program||j}}catch(e){}}
-  return null;
+  const E=window.__prog,prog=await(E&&E.k===k?E.p:window.__loadProgram(k));
+  if(prog){setTimeout(()=>{try{const t=JSON.stringify({k,p:prog});if(t.length<300000)localStorage.setItem(LAST_KEY,t);else localStorage.removeItem(LAST_KEY)}catch(e){}},4000);return prog}
+  if(prog===undefined){try{const l=JSON.parse(localStorage.getItem(LAST_KEY)||'null');if(l&&l.k===k&&l.p)return l.p}catch(e){}}
+  return prog;
 }
 function normalize(c){
   const d=JSON.parse(JSON.stringify(DEFAULT));
@@ -691,11 +716,11 @@ function normalize(c){
   if(o.anim.lv!==2){o.anim.layer='behind';o.anim.lv=2}   // older programs: animation now plays behind the pages by default
   o.turn=Object.assign({},d.turn,(c&&c.turn)||{});
   o.colors=Object.assign({},(c&&c.colors)||{});
-  o.pages=Array.isArray(c&&c.pages)?c.pages.filter(p=>p&&SCHEMA[p.type]):d.pages;
+  o.pages=Array.isArray(c&&c.pages)?c.pages.filter(p=>p&&typeof p==='object'&&own(SCHEMA,p.type)):d.pages;
   o.motion=Object.assign({intro:true,shine:true},(c&&c.motion)||{});
   setCustom(o.customArt);if(!CUSTOM)delete o.customArt;
-  if(!THEMES[o.theme])o.theme='winter'; if(!FONTS[o.font])o.font='classic'; if(!(o.emblem in EMBLEMS))o.emblem='none';
-  if(!(o.anim.type in ANIMS))o.anim.type='none';
+  if(!own(THEMES,o.theme))o.theme='winter'; if(!own(FONTS,o.font))o.font='classic'; if(!own(EMBLEMS,o.emblem))o.emblem='none';
+  if(!own(ANIMS,o.anim.type))o.anim.type='none';
   const cs=c&&c.show,S=o.show;
   if(cs){
     if(cs.dateISO===undefined){S.dateISO=parseDateText(cs.date);S.showWeekday=/\b(mon|tue|wed|thu|fri|sat|sun)/i.test(cs.date||'')}
@@ -718,6 +743,9 @@ function normalize(c){
     }
   });
   o.cover=Object.assign({pos:'auto',size:100,spacing:100,panel:'auto',alpha:null},(c&&c.cover)||{});
+  {const C=o.cover;if(!['auto','top','upper','center','lower','bottom'].includes(C.pos))C.pos='auto';
+    if(!['auto','light','dark','none'].includes(C.panel))C.panel='auto';
+    ['size','spacing','alpha'].forEach(k=>{if(C[k]!=null&&!isFinite(+C[k]))C[k]=k==='alpha'?null:100})}
   if(!coverById(o.coverArt))o.coverArt='';o.coverBack=o.coverBack!==false;
   return o;
 }
@@ -739,13 +767,15 @@ function saveDraft(){
 }
 async function cloudSave(){
   clearTimeout(cloudT);if(!ACC||!CUR||!cloudDirty)return;cloudDirty=false;const it=LIB.items[CUR];if(!it)return;
-  try{await callCloud('save',{token:ACC.token,id:CUR,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;saveLib()}
+  try{await callCloud('save',{token:ACC.token,id:CUR,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;it.owner=ACC.user;it.synced=it.updated;saveLib()}
   catch(e){cloudDirty=e.status!==401}
 }
-addEventListener('pagehide',()=>{if(cloudDirty&&ACC&&CUR&&navigator.sendBeacon){try{const it=LIB.items[CUR];navigator.sendBeacon(CONF.publishEndpoint.replace(/\/+$/,'')+'/save',new Blob([JSON.stringify({token:ACC.token,id:CUR,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,color:it.color}})],{type:'text/plain'}))}catch(e){}}});
+addEventListener('pagehide',()=>{if(!SLUG)flushSave();if(cloudDirty&&ACC&&CUR&&navigator.sendBeacon){try{const it=LIB.items[CUR];navigator.sendBeacon(CONF.publishEndpoint.replace(/\/+$/,'')+'/save',new Blob([JSON.stringify({token:ACC.token,id:CUR,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}})],{type:'text/plain'}))}catch(e){}}});
+/* Phones often close a backgrounded tab without pagehide: save when the page is hidden. */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&!SLUG){flushSave();cloudSave()}});
 
 const app=$('#app'),stage=$('#stage'),book=$('#book'),shifter=$('#shifter');
-const state={mode:'spread',pw:360,t:0,v:0,rest:0,peel:0,anim:false,B:0,Bv:0,sp:0,grab:{x:.95,y:.8}};
+const state={mode:'spread',pw:360,t:0,v:0,rest:0,peel:0,anim:false,B:0,Bv:0,sp:0};
 let P=[],L=1,leaves=[],stackL,stackR,bshadow;
 
 /* =====================================================================
@@ -753,7 +783,7 @@ let P=[],L=1,leaves=[],stackL,stackR,bshadow;
    ===================================================================== */
 function lum(hex){const m=/^#?([0-9a-f]{6})$/i.exec(hex||'');if(!m)return 0;const n=parseInt(m[1],16);return(.299*(n>>16)+.587*((n>>8)&255)+.114*(n&255))/255}
 function applyTheme(){
-  const t=THEMES[cfg.theme],f=FONTS[cfg.font],c=cfg.colors||{},s=document.documentElement.style;
+  const t=THEMES[cfg.theme]||THEMES.winter,f=FONTS[cfg.font],c=cfg.colors||{},s=document.documentElement.style;
   s.setProperty('--stage1',t.stage[0]);s.setProperty('--stage2',t.stage[1]);
   s.setProperty('--paper',c.paper||t.paper);s.setProperty('--ink',t.ink);s.setProperty('--accent',c.accent||t.accent);
   s.setProperty('--cover',c.cover||t.cover);
@@ -791,7 +821,12 @@ function coverDefaults(){const a=coverById(cfg.coverArt);return{pos:a?a.pos:'cen
 function coverAttrs(pg){
   const a=coverById(cfg.coverArt),back=pg.type==='back',C=cfg.cover||{},useArt=!!a&&!(back&&!cfg.coverBack),st=[];let cls='';
   if(!back&&cfg.motion&&cfg.motion.shine)cls+=' shine';
-  if(useArt){cls+=' art';st.push(`background-image:url('${artSrc(a)}')`,`--artInk:${a.ink}`)}
+  if(useArt){cls+=' art';
+    if(a.src)st.push(`background-image:url('${a.src}')`);
+    else st.push(`background-image:url('${artSrc(a)}'),url('${artThumb(a)}')`,   // the small thumbnail shows until the art arrives
+      `background-image:-webkit-image-set(url('covers/m/${a.id}.jpg') 1x,url('${artSrc(a)}') 2x),url('${artThumb(a)}')`,
+      `background-image:image-set(url('covers/m/${a.id}.jpg') 1x,url('${artSrc(a)}') 2x),url('${artThumb(a)}')`);
+    st.push(`--artInk:${a.ink}`)}
   const pos=back?'center':(C.pos&&C.pos!=='auto'?C.pos:(useArt?a.pos:'center'));cls+=' pos-'+pos;
   const panel=back?(useArt?(lum(a.ink)>.55?'dark':'light'):''):(C.panel&&C.panel!=='auto'?(C.panel==='none'?'':C.panel):(useArt?(a.panel||''):''));
   if(panel){cls+=' panel-'+panel;
@@ -882,8 +917,8 @@ function buildBook(){
     shifter.append(lf);
     leaves.push({k,el:lf,fr,bk,p:-1,z:-1,hide:null,o:{},fS:$('.shade',fr),fC:$('.cast',fr),bS:bk&&$('.shade',bk),bC:bk&&$('.cast',bk)});
   }
-  document.fonts&&document.fonts.ready.then(fitAll);
-  fitAll();applyT();
+  if(document.fonts&&document.fonts.status!=='loaded')document.fonts.ready.then(()=>{dropCurls();fitAll();applyT();prebuild()});
+  fitAll();applyT();prebuild();
 }
 function fitCL(c){
   c.style.setProperty('--clf',1);const lis=[...c.querySelectorAll('li')];let f=1;
@@ -896,22 +931,28 @@ function fitLine(e){
   while(e.offsetWidth>avail&&f>.3){f-=.025;e.style.setProperty('--lf',f.toFixed(3))}
 }
 function fitAll(){fitIn(book)}
-function fitIn(root){
-  root.querySelectorAll('.cl').forEach(fitCL);
-  root.querySelectorAll('.fit1').forEach(fitLine);
-  root.querySelectorAll('.content').forEach(c=>{
-    c.style.setProperty('--fit',1);let f=1;
-    while(c.scrollHeight>c.clientHeight+1&&f>.5){f-=.03;c.style.setProperty('--fit',f.toFixed(2))}
-  });
+function shrinkAll(items,over,step,min,set){            // same steps as before, but all elements step together: one layout per pass
+  let act=items.map(n=>({n,f:1}));
+  while(act.length){act=act.filter(a=>over(a.n)&&a.f>min);act.forEach(a=>{a.f-=step;set(a.n,a.f)})}
 }
-function setOp(l,key,node,v){v=Math.round(v*1000)/1000;if(l.o[key]!==v){l.o[key]=v;node.style.opacity=v}}
+function fitIn(root){
+  const cls=[...root.querySelectorAll('.cl')];cls.forEach(c=>c.style.setProperty('--clf',1));
+  shrinkAll(cls,c=>[...c.querySelectorAll('li')].some(li=>li.scrollWidth>li.clientWidth+1),.04,.55,(c,f)=>c.style.setProperty('--clf',f.toFixed(2)));
+  const lines=[...root.querySelectorAll('.fit1')];lines.forEach(e=>e.style.removeProperty('--lf'));
+  const px=n=>{const st=getComputedStyle(n);return parseFloat(st.paddingLeft)+parseFloat(st.paddingRight)};
+  const av=new Map();lines.forEach(e=>{const c=e.closest('.content'),m=e.closest('.mid');if(c&&c.clientWidth)av.set(e,c.clientWidth-px(c)-(m?px(m):0))});
+  shrinkAll(lines.filter(e=>av.has(e)),e=>e.offsetWidth>av.get(e),.025,.3,(e,f)=>e.style.setProperty('--lf',f.toFixed(3)));
+  const cs=[...root.querySelectorAll('.content')];cs.forEach(c=>c.style.setProperty('--fit',1));
+  shrinkAll(cs,c=>c.scrollHeight>c.clientHeight+1,.03,.5,(c,f)=>c.style.setProperty('--fit',f.toFixed(2)));
+}
+function setOp(l,key,node,v,wc){v=Math.round(v*1000)/1000;if(l.o[key]!==v){l.o[key]=v;node.style.opacity=v;if(wc)node.style.willChange=v>0?'opacity':''}}
 /* Page curl: a turning leaf is rebuilt as nested vertical strips that each rotate a little more than the last */
 let NS=16;const BEND=36,RAD=Math.PI/180;
 const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
 function buildCurl(l){
   const root=el('div',{class:'curl'});let parent=root;l.strips=[];
   const fp=$('.page',l.fr),bp=l.bk&&$('.page',l.bk);
-  const clean=n=>{const c=n.cloneNode(true);c.querySelectorAll('.shade,.cast').forEach(x=>x.remove());return c};
+  const clean=n=>{const c=n.cloneNode(true);c.querySelectorAll('.shade,.cast,.glint').forEach(x=>x.remove());return c};
   for(let i=0;i<NS;i++){
     const st=el('div',{class:'cs'});
     st.style.width='calc(var(--pw)/'+NS+' + 1px)';st.style.left=i?'calc(100% - 1px)':'0';
@@ -943,7 +984,7 @@ function curlLeaf(l,p){
 let pbT=0;
 function prebuild(){
   clearTimeout(pbT);
-  pbT=setTimeout(()=>{const r=state.rest;leaves.filter(l=>!l.curl&&l.k>=r-1&&l.k<=r).forEach(l=>{try{buildCurl(l)}catch(e){}})},350);
+  pbT=setTimeout(()=>{const r=state.rest;leaves.forEach(l=>{const want=l.k>=r-1&&l.k<=r;if(want&&!l.curl){try{buildCurl(l)}catch(e){}}else if(!want&&l.curl&&!l.bending){l.curl.remove();l.curl=null}})},350);
 }
 function flatLeaf(l){if(l.bending){l.bending=false;l.el.classList.remove('bending');l.p=-1}}
 function dropCurls(){leaves.forEach(l=>{if(l.curl){l.curl.remove();l.curl=null}flatLeaf(l)})}
@@ -962,10 +1003,10 @@ function applyT(){
     const q=p>0&&p<1;
     const prev=i>0?ps[i-1]:0,next=i<L-1?ps[i+1]:0;
     setOp(l,'fs',l.fS,q?p*.6:0);
-    setOp(l,'fc',l.fC,(prev>0&&prev<1)?Math.sin(Math.PI*prev)*.32:0);
+    setOp(l,'fc',l.fC,(prev>0&&prev<1)?Math.sin(Math.PI*prev)*.32:0,1);
     if(l.bk){
       setOp(l,'bs',l.bS,p<1?(1-p)*.6:0);
-      setOp(l,'bc',l.bC,(next>0&&next<1)?Math.sin(Math.PI*next)*.32:0);
+      setOp(l,'bc',l.bC,(next>0&&next<1)?Math.sin(Math.PI*next)*.32:0,1);
     }
   });
   let shift=0,le=0,re=0;
@@ -981,6 +1022,7 @@ function applyT(){
   const wr=clamp((L-t-1)*1.1,0,6),wl=spread?clamp((t-1)*1.1,0,6):0;
   stackR.style.width=(re>1?wr:0)+'px';stackL.style.width=(le>1?wl:0)+'px';stackL._w=(le>1?wl:0);
   shifter.style.transform=`translate3d(${(shift*pw).toFixed(2)}px,0,0)`;
+  const cov=t<=0;if(cov!==state.cov){state.cov=cov;book.classList.toggle('atcover',cov)}
 }
 
 /* ---- layout ---- */
@@ -991,8 +1033,9 @@ function layout(){
   const mode=pwS>=pw1*.72?'spread':'single';
   const pw=Math.floor(mode==='spread'?pwS:pw1);
   document.documentElement.style.setProperty('--pw',pw+'px');
-  if(pw!==state.pw){state.pw=pw;dropCurls()}
+  if(pw!==state.pw){state.pw=pw;dropCurls();prebuild()}
   if(mode!==state.mode||!leaves.length){
+    if(drag){drag=null;stage.classList.remove('dragging')}
     const cur=currentIndex();state.mode=mode;
     state.rest=state.t=mode==='spread'?Math.ceil(cur/2):cur;state.v=0;
     buildBook();updateUI();
@@ -1034,18 +1077,14 @@ function tick(now){
     applyT();
   }
 }
-function setGrab(x,y){
-  const r=book.getBoundingClientRect(),sx=spineX(),pw=state.pw;
-  state.grab={x:clamp(Math.abs(x-sx)/pw,.3,1),y:clamp((y-r.top)/r.height,0,1)};
-}
 /* ---- pointer: drag a page, tap an edge, hover to peel ---- */
 const spineX=()=>{const r=book.getBoundingClientRect();const sh=parseFloat((shifter.style.transform.match(/translate3d\(([-\d.]+)px/)||[0,0])[1])||0;
   return state.mode==='spread'?r.left+r.width/2+sh:r.left+sh};
 stage.addEventListener('pointerdown',e=>{
   if(e.target.closest('.sheet-wrap')||e.button>0)return;
+  if(drag){if(!drag.moved){drag.moved=true;drag.blocked=true}return}   // a second finger: not a tap, not a turn
   closeMenu();kick();
   stage.setPointerCapture(e.pointerId);
-  setGrab(e.clientX,e.clientY);
   drag={id:e.pointerId,x0:e.clientX,y0:e.clientY,t0:state.t,dir:0,moved:false,target:e.target,s:[{t:performance.now(),x:e.clientX}],spine:spineX()};
 });
 stage.addEventListener('pointermove',e=>{
@@ -1055,7 +1094,6 @@ stage.addEventListener('pointermove',e=>{
       const inY=e.clientY>r.top&&e.clientY<r.bottom+20;
       if(inY&&state.mode==='spread'){if(e.clientX>sx+pw*.8&&e.clientX<sx+pw+24&&state.rest<L)pl=.07;else if(e.clientX<sx-pw*.8&&e.clientX>sx-pw-24&&state.rest>0)pl=-.07}
       else if(inY&&state.mode==='single'){if(e.clientX>sx+pw*.8&&e.clientX<sx+pw+24&&state.rest<L-1)pl=.07}
-      if(pl)setGrab(e.clientX,e.clientY);
       if(pl!==state.peel){state.peel=pl;kick()}
     }
     return;
@@ -1087,21 +1125,24 @@ function endDrag(e){
   if(!drag||e.pointerId!==drag.id)return;
   const d=drag;drag=null;stage.classList.remove('dragging');
   if(!d.moved){
+    kick();                                                       // resume a turn that was still settling
+    if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)>=7)return;      // a swipe that never became a page drag is not a tap
     if(d.target.closest&&d.target.closest('.tocover')){goCover();return}
     const pc=d.target.closest&&d.target.closest('.piece[data-note]');
     if(pc){openSheet(pc.dataset.note);return}
-    const sx=d.spine,pw=state.pw,x=e.clientX;setGrab(e.clientX,e.clientY);
+    const sx=d.spine,pw=state.pw,x=e.clientX;
     if(state.mode==='spread'){if(x>sx+pw*.62)step(1);else if(x<sx-pw*.62)step(-1)}
     else{if(x>sx+pw*.6)step(1);else if(x<sx+pw*.4)step(-1)}
     return;
   }
   if(d.blocked){kick();return}
+  {const now=performance.now();d.s.push({t:now,x:e.clientX});while(d.s.length>2&&now-d.s[0].t>120)d.s.shift()}   // a finger that stopped before lifting is not a flick
   const first=d.s[0],lastS=d.s[d.s.length-1];
   const vx=(lastS.x-first.x)/Math.max(16,lastS.t-first.t);   // px per ms
   const p=d.dir*(state.t-d.t0);
   const along=-vx*d.dir;                                      // positive when moving in flip direction
   const flick=along>.35&&p>.02,back=along<-.35;
-  const commit=flick||(p>.5&&!back);
+  const commit=flick||(p>(state.mode==='single'?.35:.5)&&!back);
   let tgt;
   if(d.dir===1)tgt=commit?Math.ceil(state.t-1e-6):Math.floor(d.t0+1e-6);
   else tgt=commit?Math.floor(state.t+1e-6):Math.ceil(d.t0-1e-6);
@@ -1110,7 +1151,7 @@ function endDrag(e){
   updateUI();kick();
 }
 stage.addEventListener('pointerup',endDrag);
-stage.addEventListener('pointercancel',endDrag);
+stage.addEventListener('pointercancel',e=>{if(!drag||e.pointerId!==drag.id)return;drag=null;stage.classList.remove('dragging');state.peel=0;state.v=0;kick()});
 stage.addEventListener('pointerleave',e=>{if(!drag&&state.peel){state.peel=0;kick()}});
 document.addEventListener('keydown',e=>{
   if(e.target.closest&&e.target.closest('input,textarea,select'))return;
@@ -1170,7 +1211,9 @@ function openSheet(key){
   sheetWrap.classList.add('open');app.classList.add('sheet-open');sheetOpener=document.activeElement;$('.x',sheet).focus({preventScroll:true});
 }
 function closeSheet(){sheetWrap.classList.remove('open');app.classList.remove('sheet-open');if(sheetOpener&&sheetOpener.focus)try{sheetOpener.focus({preventScroll:true})}catch(e){}}
-sheetWrap.addEventListener('click',e=>{if(e.target===sheetWrap)closeSheet()});
+let bdDown=false;   // close only when the press also started on the backdrop (a tap that opens the sheet must not close it)
+sheetWrap.addEventListener('pointerdown',e=>{bdDown=e.target===sheetWrap});
+sheetWrap.addEventListener('click',e=>{if(e.target===sheetWrap&&bdDown)closeSheet();bdDown=false});
 
 
 /* =====================================================================
@@ -1178,7 +1221,11 @@ sheetWrap.addEventListener('click',e=>{if(e.target===sheetWrap)closeSheet()});
    ===================================================================== */
 const FX=(()=>{
   const cv=$('#fx'),ctx=cv.getContext('2d');
-  let W=0,H=0,dpr=1,list=[],T=null,o=null,pal=[],spr=[],K={sp:1,sz:1,wd:0},quality=1,skipT=0,running=false,last=0,ema=.016,slow=0,tt=0;
+  let W=0,H=0,dpr=1,list=[],T=null,o=null,pal=[],spr=[],K={sp:1,sz:1,wd:0},quality=1,skipT=0,running=false,last=0,ema=.016,slow=0,tt=0,
+    paused=false,stale=false,xf=false,lastF=0;
+  /* transform helpers: one setTransform per particle instead of save/translate/rotate/scale/restore */
+  const base=()=>{if(xf){ctx.setTransform(dpr,0,0,dpr,0,0);xf=false}};
+  const tf=(x,y,r,sx,sy)=>{const c=Math.cos(r)*dpr,s=Math.sin(r)*dpr;ctx.setTransform(c*sx,s*sx,-s*sy,c*sy,x*dpr,y*dpr);xf=true};
   const mk=(s,fn)=>{const c=document.createElement('canvas');c.width=c.height=s;fn(c.getContext('2d'),s);return c};
   const glow=(color,stops)=>mk(64,(g,s)=>{g.fillStyle=color;g.fillRect(0,0,s,s);g.globalCompositeOperation='destination-in';const r=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);stops.forEach(([p,a])=>r.addColorStop(p,`rgba(0,0,0,${a})`));g.fillStyle=r;g.fillRect(0,0,s,s)});
   const flake=color=>mk(64,(g,s)=>{g.translate(s/2,s/2);g.strokeStyle=color;g.lineWidth=2.4;g.lineCap='round';for(let i=0;i<6;i++){g.rotate(Math.PI/3);g.beginPath();g.moveTo(0,0);g.lineTo(0,-27);g.moveTo(0,-14);g.lineTo(-7,-21);g.moveTo(0,-14);g.lineTo(7,-21);g.stroke()}});
@@ -1198,76 +1245,82 @@ const FX=(()=>{
       init(){spr=[glow(pal[0],[[0,1],[.45,.9],[1,0]]),flake(pal[0])]},
       spawn(p,i){const z=Math.random();p.z=z;p.x=rnd(-20,W+20);p.y=i?rnd(0,H):rnd(-40,-8);p.r=(1.6+z*4)*K.sz;p.vy=(16+z*46)*K.sp;p.s=rnd(.4,1.1);p.ph=rnd(0,6.3);p.a=.3+z*.65;p.f=z>.8&&Math.random()<.55;p.rot=rnd(0,6.3);p.vr=rnd(-.6,.6)},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.s+p.ph)*12*(.4+p.z)+K.wd*(.25+p.z))*dt;p.rot+=p.vr*dt;return p.y>H+30},
-      draw(p){ctx.globalAlpha=p.a;if(p.f){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.drawImage(spr[1],-p.r*1.4,-p.r*1.4,p.r*2.8,p.r*2.8);ctx.restore()}else ctx.drawImage(spr[0],p.x-p.r,p.y-p.r,p.r*2,p.r*2)}},
+      draw(p){ctx.globalAlpha=p.a;if(p.f){tf(p.x,p.y,p.rot,1,1);ctx.drawImage(spr[1],-p.r*1.4,-p.r*1.4,p.r*2.8,p.r*2.8)}else{base();ctx.drawImage(spr[0],p.x-p.r,p.y-p.r,p.r*2,p.r*2)}}},
     leaves:{n:.6,pal:['#c4561d','#d98a1f','#a8321c','#e0b23a','#7d8f2a'],
       spawn(p,i){p.z=Math.random();p.x=rnd(-20,W+20);p.y=i?rnd(0,H):rnd(-60,-10);p.s=(9+p.z*14)*K.sz;p.vy=(28+p.z*40)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.8,1.8);p.rot=rnd(0,6.3);p.vr=rnd(-1.2,1.2);p.c=pick(pal);p.a=.6+p.z*.4},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*38+K.wd*1.2)*dt;p.rot+=p.vr*dt*(.5+.5*Math.sin(tt*p.w+p.ph));return p.y>H+40},
-      draw(p){const f=Math.cos(tt*p.w*1.7+p.ph),s=p.s;ctx.save();ctx.globalAlpha=p.a;ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.scale(1,.35+.65*Math.abs(f));ctx.fillStyle=p.c;ctx.beginPath();ctx.moveTo(0,-s);ctx.bezierCurveTo(s*.9,-s*.6,s*.8,s*.5,0,s);ctx.bezierCurveTo(-s*.8,s*.5,-s*.9,-s*.6,0,-s);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(0,s*1.2);ctx.stroke();ctx.restore()}},
+      draw(p){const f=Math.cos(tt*p.w*1.7+p.ph),s=p.s;ctx.globalAlpha=p.a;tf(p.x,p.y,p.rot,1,.35+.65*Math.abs(f));ctx.fillStyle=p.c;ctx.beginPath();ctx.moveTo(0,-s);ctx.bezierCurveTo(s*.9,-s*.6,s*.8,s*.5,0,s);ctx.bezierCurveTo(-s*.8,s*.5,-s*.9,-s*.6,0,-s);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(0,s*1.2);ctx.stroke()}},
     petals:{n:.7,pal:['#f6b6c8','#f9cfdc','#ffffff','#f0a0b8'],
       spawn(p,i){p.z=Math.random();p.x=rnd(-20,W+20);p.y=i?rnd(0,H):rnd(-60,-10);p.s=(5+p.z*8)*K.sz;p.vy=(22+p.z*30)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.7,1.5);p.rot=rnd(0,6.3);p.vr=rnd(-1,1);p.c=pick(pal);p.a=.65+p.z*.35},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*30+K.wd*1.2)*dt;p.rot+=p.vr*dt;return p.y>H+30},
-      draw(p){const s=p.s;ctx.save();ctx.globalAlpha=p.a;ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.scale(.5+.5*Math.abs(Math.cos(tt*p.w*1.4+p.ph)),1);ctx.fillStyle=p.c;ctx.beginPath();ctx.moveTo(0,-s);ctx.bezierCurveTo(s*1.1,-s*.5,s*.7,s*.9,0,s);ctx.bezierCurveTo(-s*.7,s*.9,-s*1.1,-s*.5,0,-s);ctx.fill();ctx.restore()}},
+      draw(p){const s=p.s;ctx.globalAlpha=p.a;tf(p.x,p.y,p.rot,.5+.5*Math.abs(Math.cos(tt*p.w*1.4+p.ph)),1);ctx.fillStyle=p.c;ctx.beginPath();ctx.moveTo(0,-s);ctx.bezierCurveTo(s*1.1,-s*.5,s*.7,s*.9,0,s);ctx.bezierCurveTo(-s*.7,s*.9,-s*1.1,-s*.5,0,-s);ctx.fill()}},
     fireflies:{n:.3,pal:['#f4f77a','#c8ff7a'],blend:'lighter',
       init(){spr=pal.map(c=>glow(c,[[0,1],[.25,.55],[1,0]]))},
       spawn(p){p.x=rnd(0,W);p.y=rnd(H*.15,H);p.vx=rnd(-1,1)*10;p.vy=rnd(-1,1)*10;p.r=rnd(7,16)*K.sz;p.ph=rnd(0,6.3);p.f=rnd(.4,1.2);p.c=(Math.random()*spr.length)|0},
       step(p,dt){p.vx+=rnd(-1,1)*dt*60*K.sp;p.vy+=rnd(-1,1)*dt*60*K.sp;const m=Math.hypot(p.vx,p.vy),mx=24*K.sp;if(m>mx){p.vx*=mx/m;p.vy*=mx/m}p.x+=p.vx*dt+K.wd*.3*dt;p.y+=p.vy*dt;if(p.y<-20)p.y=H+20;if(p.y>H+20)p.y=-20;return false},
       draw(p){const a=Math.pow(.5+.5*Math.sin(tt*p.f*2+p.ph),2);ctx.globalAlpha=.15+.85*a;ctx.drawImage(spr[p.c],p.x-p.r,p.y-p.r,p.r*2,p.r*2)}},
     confetti:{n:.8,pal:['#e63946','#f4a261','#ffd166','#2a9d8f','#4ea8de','#b66dff','#ff7eb6'],
+      pre(){ctx.globalAlpha=.92},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):rnd(-30,-5);p.w=rnd(5,10)*K.sz;p.h=p.w*rnd(.4,.8);p.vy=rnd(50,110)*K.sp;p.ph=rnd(0,6.3);p.fl=rnd(2,6);p.rot=rnd(0,6.3);p.vr=rnd(-3,3);p.c=pick(pal)},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*1.3+p.ph)*24+K.wd)*dt;p.rot+=p.vr*dt;return p.y>H+20},
-      draw(p){ctx.save();ctx.globalAlpha=.92;ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.scale(1,Math.cos(tt*p.fl+p.ph));ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore()}},
+      draw(p){tf(p.x,p.y,p.rot,1,Math.cos(tt*p.fl+p.ph));ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h)}},
     stars:{n:.7,pal:['#ffffff','#ffe9a8'],blend:'lighter',
       init(){spr=[glow(pal[0],[[0,1],[.3,.5],[1,0]]),sparkle(pal[pal.length-1])]},
       spawn(p){p.x=rnd(0,W);p.y=rnd(0,H);p.r=rnd(2,7)*K.sz;p.ph=rnd(0,6.3);p.f=rnd(.4,1.6)*K.sp+.15;p.big=Math.random()<.22},
       step(){return false},
       draw(p){const a=.2+.8*(.5+.5*Math.sin(tt*p.f+p.ph));ctx.globalAlpha=a;if(p.big){const s=p.r*3.4*(.7+.3*a);ctx.drawImage(spr[1],p.x-s,p.y-s,s*2,s*2)}else ctx.drawImage(spr[0],p.x-p.r,p.y-p.r,p.r*2,p.r*2)}},
     rain:{n:1.6,pal:['#bcd7ee'],
+      pre(){ctx.strokeStyle=pal[0];ctx.lineWidth=1.2},
       spawn(p,i){p.x=rnd(-100,W+100);p.y=i?rnd(0,H):rnd(-80,0);p.l=rnd(10,24)*K.sz;p.vy=rnd(520,860)*K.sp;p.a=rnd(.15,.5)},
       step(p,dt){p.y+=p.vy*dt;p.x+=K.wd*8*dt;return p.y>H+30},
-      draw(p){ctx.globalAlpha=p.a;ctx.strokeStyle=pal[0];ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-K.wd*8/p.vy*p.l,p.y-p.l);ctx.stroke()}},
+      draw(p){ctx.globalAlpha=p.a;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-K.wd*8/p.vy*p.l,p.y-p.l);ctx.stroke()}},
     bubbles:{n:.45,pal:['#ffffff'],
+      pre(){ctx.strokeStyle=pal[0];ctx.fillStyle=pal[0];ctx.lineWidth=1.3},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):H+rnd(10,60);p.r=rnd(6,26)*K.sz;p.vy=-rnd(18,50)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.6,1.6)},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*16+K.wd*.6)*dt;return p.y<-40},
-      draw(p){ctx.strokeStyle=pal[0];ctx.fillStyle=pal[0];ctx.lineWidth=1.3;ctx.globalAlpha=.55;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.3);ctx.stroke();ctx.globalAlpha=.1;ctx.fill();ctx.globalAlpha=.7;ctx.beginPath();ctx.arc(p.x,p.y,p.r*.72,3.5,4.6);ctx.stroke()}},
+      draw(p){ctx.globalAlpha=.55;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.3);ctx.stroke();ctx.globalAlpha=.1;ctx.fill();ctx.globalAlpha=.7;ctx.beginPath();ctx.arc(p.x,p.y,p.r*.72,3.5,4.6);ctx.stroke()}},
     notes:{n:.3,pal:['#ffffff'],
       init(){spr=[note(pal[0],0),note(pal[0],1)]},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):H+rnd(20,80);p.s=rnd(22,44)*K.sz;p.vy=-rnd(20,46)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.5,1.1);p.k=Math.random()<.5?0:1;p.a=rnd(.35,.75)},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*24+K.wd*.6)*dt;return p.y<-60},
-      draw(p){ctx.save();ctx.globalAlpha=p.a*Math.min(1,(p.y+60)/160);ctx.translate(p.x,p.y);ctx.rotate(Math.sin(tt*p.w+p.ph)*.35);ctx.drawImage(spr[p.k],-p.s/2,-p.s/2,p.s,p.s);ctx.restore()}},
+      draw(p){ctx.globalAlpha=p.a*Math.min(1,(p.y+60)/160);tf(p.x,p.y,Math.sin(tt*p.w+p.ph)*.35,1,1);ctx.drawImage(spr[p.k],-p.s/2,-p.s/2,p.s,p.s)}},
     sparkles:{n:.9,pal:['#ffe08a','#fff4cf','#f2c45a'],blend:'lighter',
       init(){spr=pal.map(c=>sparkle(c)).concat(pal.map(c=>glow(c,[[0,1],[.3,.5],[1,0]])))},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):rnd(-30,-5);p.r=rnd(3,9)*K.sz;p.vy=rnd(8,26)*K.sp;p.ph=rnd(0,6.3);p.f=rnd(1.5,4);p.k=(Math.random()*spr.length)|0;p.rot=rnd(0,6.3)},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*.7+p.ph)*8+K.wd*.5)*dt;p.rot+=dt*.6;return p.y>H+20},
-      draw(p){const a=Math.pow(.5+.5*Math.sin(tt*p.f+p.ph),2);ctx.globalAlpha=.35+.65*a;const s=p.r*(.6+.6*a);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.drawImage(spr[p.k],-s*1.6,-s*1.6,s*3.2,s*3.2);ctx.restore()}},
+      draw(p){const a=Math.pow(.5+.5*Math.sin(tt*p.f+p.ph),2);ctx.globalAlpha=.35+.65*a;const s=p.r*(.6+.6*a);tf(p.x,p.y,p.rot,1,1);ctx.drawImage(spr[p.k],-s*1.6,-s*1.6,s*3.2,s*3.2)}},
     meteors:{n:.1,pal:['#ffffff'],blend:'lighter',
+      pre(){ctx.lineCap='round'},
       init(){spr=[glow(pal[0],[[0,1],[.3,.5],[1,0]])]},
       spawn(p,i){p.st=Math.random()<.3;p.x=rnd(0,W);p.y=rnd(0,H*(p.st?1:.6));p.r=rnd(1.5,3.5)*K.sz;p.ph=rnd(0,6.3);p.f=rnd(.5,1.5);p.d=i?rnd(0,6):rnd(1.5,7);p.l=0;p.v=rnd(500,900)*K.sp;p.ang=.45+rnd(-.12,.12)+K.wd*.004;p.len=rnd(80,180)*K.sz},
       step(p,dt){if(p.st)return false;if(p.d>0){p.d-=dt;return false}p.l+=dt;p.x+=Math.cos(p.ang)*p.v*dt*(K.wd<0?-1:1);p.y+=Math.sin(p.ang)*p.v*dt;return p.l>1.4||p.y>H+40},
       draw(p){if(p.st){ctx.globalAlpha=.25+.5*(.5+.5*Math.sin(tt*p.f+p.ph));ctx.drawImage(spr[0],p.x-p.r,p.y-p.r,p.r*2,p.r*2);return}
         if(p.d>0)return;const dx=Math.cos(p.ang)*(K.wd<0?-1:1),dy=Math.sin(p.ang),a=Math.min(1,p.l*4)*Math.max(0,1-p.l/1.4);
         const gr=ctx.createLinearGradient(p.x,p.y,p.x-dx*p.len,p.y-dy*p.len);gr.addColorStop(0,pal[0]);gr.addColorStop(1,'rgba(255,255,255,0)');
-        ctx.globalAlpha=a;ctx.strokeStyle=gr;ctx.lineWidth=p.r*.9;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-dx*p.len,p.y-dy*p.len);ctx.stroke();ctx.drawImage(spr[0],p.x-p.r*2.5,p.y-p.r*2.5,p.r*5,p.r*5)}},
+        ctx.globalAlpha=a;ctx.strokeStyle=gr;ctx.lineWidth=p.r*.9;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-dx*p.len,p.y-dy*p.len);ctx.stroke();ctx.drawImage(spr[0],p.x-p.r*2.5,p.y-p.r*2.5,p.r*5,p.r*5)}},
     hearts:{n:.35,pal:['#ff6b8b','#ff9eb5','#e63e62','#ffc2d1'],
       init(){spr=pal.map(c=>heart(c))},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):H+rnd(20,60);p.s=rnd(14,30)*K.sz;p.vy=-rnd(22,50)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.6,1.3);p.k=(Math.random()*spr.length)|0;p.a=rnd(.5,.9)},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*22+K.wd*.6)*dt;return p.y<-50},
-      draw(p){ctx.save();ctx.globalAlpha=p.a*Math.min(1,(p.y+50)/140);ctx.translate(p.x,p.y);ctx.rotate(Math.sin(tt*p.w+p.ph)*.25);const b=1+.06*Math.sin(tt*4+p.ph);ctx.scale(b,b);ctx.drawImage(spr[p.k],-p.s/2,-p.s/2,p.s,p.s);ctx.restore()}},
+      draw(p){ctx.globalAlpha=p.a*Math.min(1,(p.y+50)/140);const b=1+.06*Math.sin(tt*4+p.ph);tf(p.x,p.y,Math.sin(tt*p.w+p.ph)*.25,b,b);ctx.drawImage(spr[p.k],-p.s/2,-p.s/2,p.s,p.s)}},
     balloons:{n:.12,pal:['#e63946','#ffb703','#2a9d8f','#4ea8de','#b66dff','#ff7eb6'],
+      pre(){ctx.globalAlpha=.92},
       init(){spr=pal.map(c=>balloon(c))},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):H+rnd(40,140);p.s=rnd(44,80)*K.sz;p.vy=-rnd(26,55)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.4,.9);p.k=(Math.random()*spr.length)|0},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*14+K.wd*.8)*dt;return p.y<-p.s*1.2},
-      draw(p){ctx.save();ctx.globalAlpha=.92;ctx.translate(p.x,p.y);ctx.rotate(Math.sin(tt*p.w+p.ph)*.12);ctx.drawImage(spr[p.k],-p.s/2,-p.s*.35,p.s,p.s);ctx.restore()}},
+      draw(p){tf(p.x,p.y,Math.sin(tt*p.w+p.ph)*.12,1,1);ctx.drawImage(spr[p.k],-p.s/2,-p.s*.35,p.s,p.s)}},
     lanterns:{n:.16,pal:['#ffb347','#ff9a3c','#ffc86b'],blend:'lighter',
       init(){spr=pal.map(c=>lantern(c))},
       spawn(p,i){p.z=Math.random();p.x=rnd(0,W);p.y=i?rnd(0,H):H+rnd(20,80);p.s=(18+p.z*36)*K.sz;p.vy=-(10+p.z*26)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.3,.7);p.k=(Math.random()*spr.length)|0},
       step(p,dt){p.y+=p.vy*dt;p.x+=(Math.sin(tt*p.w+p.ph)*10+K.wd*(.3+p.z))*dt;return p.y<-60},
       draw(p){ctx.globalAlpha=(.55+.35*Math.sin(tt*2.3+p.ph))*Math.min(1,(p.y+60)/200);ctx.drawImage(spr[p.k],p.x-p.s/2,p.y-p.s/2,p.s,p.s)}},
     spotlights:{n:0,fixed:4,pal:['#fff6d8','#9fe8ff','#ff8fd0'],blend:'lighter',
-      spawn(p,i){const k=list.length;p.k=k;p.bx=W*(.12+.76*((k+.5)/4))+rnd(-30,30);p.ph=rnd(0,6.3);p.f=rnd(.18,.35)*K.sp;p.c=pal[k%pal.length];p.wd=rnd(.13,.2)*(.6+K.sz*.5)},
+      pre(){ctx.globalAlpha=o.layer==='behind'?.2:.08},
+      spawn(p,i){const k=list.length;p.k=k;p.bx=W*(.12+.76*((k+.5)/4))+rnd(-30,30);p.ph=rnd(0,6.3);p.f=rnd(.18,.35)*K.sp;p.c=pal[k%pal.length];p.wd=rnd(.13,.2)*(.6+K.sz*.5);
+        const len=H*1.25;p.gr=ctx.createLinearGradient(0,0,0,-len);p.gr.addColorStop(0,p.c);p.gr.addColorStop(1,'rgba(0,0,0,0)')},
       step(){return false},
-      draw(p){const a=Math.sin(tt*p.f+p.ph)*.42+K.wd*.006,len=H*1.25,hw=p.wd;ctx.save();ctx.translate(p.bx,H+10);ctx.rotate(a);
-        const gr=ctx.createLinearGradient(0,0,0,-len);gr.addColorStop(0,p.c);gr.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=o.layer==='behind'?.2:.08;ctx.fillStyle=gr;
-        ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(6,0);ctx.lineTo(len*hw,-len);ctx.lineTo(-len*hw,-len);ctx.closePath();ctx.fill();ctx.restore()}},
+      draw(p){const a=Math.sin(tt*p.f+p.ph)*.42+K.wd*.006,len=H*1.25,hw=p.wd;tf(p.bx,H+10,a,1,1);ctx.fillStyle=p.gr;
+        ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(6,0);ctx.lineTo(len*hw,-len);ctx.lineTo(-len*hw,-len);ctx.closePath();ctx.fill()}},
     embers:{n:.7,pal:['#ffb347','#ff7a2f'],blend:'lighter',
       init(){spr=pal.map(c=>glow(c,[[0,1],[.35,.6],[1,0]]))},
       spawn(p,i){p.x=rnd(0,W);p.y=i?rnd(0,H):H+rnd(10,40);p.r=rnd(3,9)*K.sz;p.vy=-rnd(24,70)*K.sp;p.ph=rnd(0,6.3);p.w=rnd(.8,2);p.c=(Math.random()*spr.length)|0},
@@ -1275,48 +1328,64 @@ const FX=(()=>{
       draw(p){ctx.globalAlpha=(.4+.6*Math.abs(Math.sin(tt*p.w*2+p.ph)))*clamp(p.y/(H*.5),0,1);ctx.drawImage(spr[p.c],p.x-p.r,p.y-p.r,p.r*2,p.r*2)}}
   };
   function themePal(){const r=getComputedStyle(document.documentElement),g=k=>r.getPropertyValue(k).trim();return[g('--foil'),g('--accent'),g('--paper')].filter(Boolean)}
-  function size(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,W*H>900000?1:1.5);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  function size(){const d=Math.min(devicePixelRatio||1,innerWidth*innerHeight>900000?1:1.5),ch=d!==dpr;
+    W=innerWidth;H=innerHeight;dpr=d;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);xf=true;return ch}
+  const target=()=>T.fixed?Math.max(2,Math.round(T.fixed*(.5+o.density/100))):clamp(Math.round(W*H/9000*T.n*(o.density/100*1.6)*quality),0,450);
   function rebuild(){
     list=[];if(!T)return;
-    const n=T.fixed?Math.max(2,Math.round(T.fixed*(.5+o.density/100))):clamp(Math.round(W*H/9000*T.n*(o.density/100*1.6)*quality),0,450);
+    const n=target();
     for(let i=0;i<n;i++){const p={};T.spawn(p,true);list.push(p)}
   }
-  function configure(a){
-    o=a;T=TYPES[a.type]||null;ema=.016;slow=0;
+  /* keep the particles already on screen; only add or drop the difference */
+  function resizeList(){const n=target();if(list.length>n)list.length=n;else while(list.length<n){const p={};T.spawn(p,true);list.push(p)}}
+  function apply(){
+    const a=o;T=TYPES[a.type]||null;ema=.016;slow=0;stale=false;
     K={sp:.25+a.speed/100*1.5,sz:.5+a.size/100,wd:+a.wind||0};
-    if(!T){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);list=[];return}
+    if(!T){ctx.setTransform(1,0,0,1,0,0);xf=true;ctx.clearRect(0,0,cv.width,cv.height);list=[];return}
     cv.style.opacity=a.opacity==null?1:clamp(a.opacity,10,100)/100;
     pal=a.color?[a.color]:a.mix==='theme'?themePal():T.pal;spr=[];if(T.init)T.init();
     rebuild();start();
   }
-  function start(){if(!running){running=true;last=performance.now();requestAnimationFrame(frame)}}
+  /* while the full-screen studio covers the program, just remember the settings */
+  function configure(a){o=a;if(paused){stale=true;return}apply()}
+  function pause(on){paused=!!on;if(!paused){if(stale)apply();else if(T)start()}}
+  function start(){if(!running&&!paused){running=true;last=lastF=performance.now();requestAnimationFrame(frame)}}
+  /* reduced-motion setting changed: resume, or draw one still frame and stop */
+  function motion(){if(T)start()}
   function frame(now){
-    if(!T){running=false;return}
-    if(raf||drag){skipT=(skipT+1)%(W*H>900000?3:2);if(skipT){requestAnimationFrame(frame);return}}
+    if(!T||paused){running=false;return}
+    /* judge speed by the real frame interval, before any deliberate skip */
+    ema=ema*.95+Math.min(.05,(now-lastF)/1000)*.05;lastF=now;
+    /* only a device that is already struggling skips effect frames while a page turns */
+    if((raf||drag)&&ema>.022){skipT=(skipT+1)%(W*H>900000?3:2);if(skipT){requestAnimationFrame(frame);return}}
     const dt=Math.min(.05,(now-last)/1000);last=now;
     if(!REDUCED)tt+=dt;
-    ema=ema*.95+dt*.05;
-    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.globalCompositeOperation=T.blend||'source-over';
+    xf=true;ctx.setTransform(dpr,0,0,dpr,0,0);xf=false;ctx.clearRect(0,0,W,H);ctx.globalCompositeOperation=T.blend||'source-over';
+    if(T.pre)T.pre();
     for(let i=0;i<list.length;i++){
       const p=list[i];
       if(!REDUCED){if(T.step(p,dt))T.spawn(p,false);if(p.x>W+60)p.x=-60;else if(p.x<-60)p.x=W+60}
       T.draw(p);
     }
-    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-    if(ema>.03){if(++slow>45){quality=Math.max(.3,quality*.75);rebuild();slow=0;ema=.016}}else slow=Math.max(0,slow-1);
+    base();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+    if(ema>.036){if(++slow>45){quality=Math.max(.3,quality*.75);resizeList();slow=0;ema=.016}}else slow=Math.max(0,slow-1);
     if(REDUCED){running=false;return}
     requestAnimationFrame(frame);
   }
-  addEventListener('resize',()=>{size();if(o){rebuild();if(REDUCED&&T)start()}});
+  let rzT=0;
+  addEventListener('resize',()=>{if(rzT)return;rzT=requestAnimationFrame(()=>{rzT=0;const w0=W,h0=H,dch=size();if(!o||!T)return;
+    if(T.fixed||paused||dch)rebuild();else{const sx=W/w0,sy=H/h0;for(const p of list){p.x*=sx;p.y*=sy}resizeList()}
+    if(REDUCED)start()})});
   size();
-  return{configure};
+  return{configure,pause,motion};
 })();
+{const f=e=>{REDUCED=e.matches;FX.motion()};try{RMQ.addEventListener('change',f)}catch(e){try{RMQ.addListener(f)}catch(e2){}}}
 
 /* =====================================================================
    PROGRAM STUDIO (editor)
    ===================================================================== */
 const studio=$('#studio'),sBody=$('#sBody'),sTabs=$('#tabs');
-let previewFn=null,tab='event',uid=0,t1=0,lastEdit=null,bookDirty=false,pending=null,toastT=0;
+let previewFn=null,tab='event',uid=0,t1=0,t2=0,pvRaf=0,lastEdit=null,bookDirty=false,editDirty=false,touched=false,themeDirty=false,pending=null,toastT=0;
 const openNotes=new WeakSet(),openCL=new WeakSet();
 let newObj=null;
 const markNew=(obj,node)=>{if(obj&&obj===newObj&&node)node.setAttribute('data-new','');return node};
@@ -1333,15 +1402,25 @@ const sameName=(a,b)=>{a=norm(a);b=norm(b);return!!a&&!!b&&(a===b||a.includes(b)
 function toast(msg){const t=$('#sToast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
 function setSaved(ok){const b=$('#sSaved');b.textContent=ok?'✓ Saved':'Saving…';b.classList.toggle('busy',!ok)}
 function rebuild(){
-  bookDirty=false;applyTheme();buildBook();
+  bookDirty=false;applyTheme();if(leaves.length)buildBook();else layout();
   state.rest=clamp(state.rest,0,maxRest());state.t=state.rest;state.v=0;applyT();updateUI();
 }
 /* Saves the draft; the book behind the studio is rebuilt when the studio closes (or right away if it is closed). */
-function commit(structural){
-  setSaved(false);clearTimeout(t1);if(previewFn)previewFn();
-  t1=setTimeout(()=>{saveDraft();setSaved(true);bookDirty=true;if(!studioOpen())rebuild();if(structural)renderEditor()},structural?0:350);
+/* The cover preview redraws at most once per frame, however fast the input events come. */
+function schedPreview(){if(previewFn&&!pvRaf)pvRaf=requestAnimationFrame(()=>{pvRaf=0;if(previewFn)previewFn()})}
+function commit(structural,noPreview){
+  editDirty=touched=true;setSaved(false);clearTimeout(t1);if(!noPreview)schedPreview();
+  t1=setTimeout(()=>{t1=0;saveDraft();setSaved(true);bookDirty=true;if(!studioOpen())rebuild();if(structural)renderEditor()},structural?0:350);
 }
-function liveLook(){applyTheme();FX.configure(cfg.anim);saveDraft();setSaved(true)}
+/* For settings that do not change the pages (animation, page-turn feel): save once the slider stops. */
+function saveSoon(){touched=true;setSaved(false);clearTimeout(t2);t2=setTimeout(()=>{t2=0;saveDraft();setSaved(true)},350)}
+function flushSave(){
+  if(t1){clearTimeout(t1);t1=0;saveDraft();bookDirty=true;setSaved(true)}
+  if(t2){clearTimeout(t2);t2=0;saveDraft();setSaved(true)}
+}
+function liveLook(){FX.configure(cfg.anim);themeDirty=true;saveSoon()}   // themeDirty: the effect layer is set by applyTheme   // the effect is applied when the editor closes
+/* Theme colors restyle the whole page, so while the editor hides it, only do that where a preview shows them. */
+function themeLook(){if(studioOpen()&&tab!=='event')themeDirty=true;else applyTheme()}
 
 /* ---- field helpers ---- */
 function fText(label,get,set,o={}){
@@ -1459,8 +1538,8 @@ function tabEvent(){
   COVERS.filter(c=>coverCat==='All'||c.cat===coverCat).forEach(c=>{const b=tile(c.id,c.name);
     b.addEventListener('click',()=>pickArt(c));gridC.append(b)});
   const dims=el('div',{class:'dims'});dims.innerHTML='<b>Your own artwork:</b> use a tall (portrait) image, ideally <b>1500 × 2100 pixels</b> (a 5 : 7 shape), and at least 1000 × 1400. JPG or PNG. The edges may be trimmed slightly on some screens, so keep faces and lettering away from the borders. The concert text sits in a box over the middle, and you can move it under Cover text layout.';
-  const rm=CUSTOM?el('div',null,sbtn('Remove your artwork',()=>confirmTwice('rmart','Tap again to remove your artwork.',()=>{if(cfg.coverArt==='custom'){cfg.coverArt='';if(cfg.theme==='custom')cfg.theme='winter'}delete cfg.customArt;setCustom(null);applyTheme();commit(true)}),{cls:'sm danger'})):null;
-  cc.append(chips,gridC,dims,rm,fCheck('Use the same artwork on the back cover',()=>cfg.coverBack,v=>{cfg.coverBack=v;commit()}));
+  const rm=CUSTOM?el('div',null,sbtn('Remove your artwork',()=>confirmTwice('rmart','Tap again to remove your artwork.',()=>{if(cfg.coverArt==='custom')cfg.coverArt='';if(cfg.theme==='custom')cfg.theme='winter';delete cfg.customArt;setCustom(null);applyTheme();commit(true)}),{cls:'sm danger'})):null;
+  cc.append(chips,gridC,dims,rm,fCheck('Use the same artwork on the back cover',()=>cfg.coverBack,v=>{cfg.coverBack=v;commit(false,true)}));
   w.append(cc);
 
   w.append(layoutCard());
@@ -1478,11 +1557,11 @@ function tabEvent(){
   dc.append(el('div',{class:'dtrow'},el('div',{class:'fld'},el('label',{for:di.id},'Concert date'),di),el('div',{class:'fld'},el('label',{for:ti.id},'Performance time'),ti),
     el('div',{class:'fld'},fCheck('Show the day of the week',()=>S.showWeekday!==false,v=>{S.showWeekday=v;upd();commit()}),fCheck('Show the year',()=>S.showYear,v=>{S.showYear=v;upd();commit()}))),shows);
   const dn=fText('Director name',()=>S.dirName,v=>{S.dirName=v;commit()},{ph:'Jordan Ellis'});
-  dn.querySelector('input').addEventListener('change',e=>{const p=parseCredit(e.target.value);if(p.role||p.hon){S.dirName=p.name;if(p.role&&!S.dirRole)S.dirRole=p.role;if(p.hon)S.dirHonor=p.hon;commit(true)}});
+  dn.querySelector('input').addEventListener('change',e=>{const p=parseCredit(e.target.value);if(p.role||p.hon){S.dirName=p.name;if(p.role)S.dirRole=p.role;if(p.hon)S.dirHonor=p.hon;commit(true)}});
   dc.append(grid(dn,fChips('Title',HONORS,()=>S.dirHonor||'',v=>{S.dirHonor=v;commit()}),fText('Position (cover only)',()=>S.dirRole,v=>{S.dirRole=v;commit()},{ph:'Director of Bands'})),
     el('p',{class:'note'},'Ensemble pages fill in this name automatically, without the position. Change the conductor for any ensemble on the Repertoire tab.'));
-  dc.append(grid(fText('Back cover closing message',()=>S.back,v=>{S.back=v;commit()},{area:true,rows:3}),
-    fText('Back cover note (website, QR text)',()=>S.backNote,v=>{S.backNote=v;commit()},{area:true,rows:3,ph:'Follow us at …'})));
+  dc.append(grid(fText('Back cover closing message',()=>S.back,v=>{S.back=v;commit(false,true)},{area:true,rows:3}),
+    fText('Back cover note (website, QR text)',()=>S.backNote,v=>{S.backNote=v;commit(false,true)},{area:true,rows:3,ph:'Follow us at …'})));
   w.append(dc);
   return w;
 }
@@ -1490,17 +1569,18 @@ function tabEvent(){
 function layoutCard(){
   const C=cfg.cover,lc=card('Cover text layout','Move the text, change its size and spacing, and set how see-through the box behind it is. Each line shrinks to fit on one line.');
   const pv=el('div',{class:'cpv','aria-hidden':'true'});
-  previewFn=()=>{pv.innerHTML=renderPage({type:'cover'},0);fitIn(pv)};
+  previewFn=()=>{pv.innerHTML=renderPage({type:'cover'},0);fitIn(pv);
+    if(document.fonts&&document.fonts.status!=='loaded')document.fonts.ready.then(()=>{if(pv.isConnected)fitIn(pv)})};
   const box=el('div',{class:'cpv-ctl'});
-  const set=(k,v,full)=>{C[k]=v;commit(full);if(full)return;previewFn()};
+  const set=(k,v,full)=>{C[k]=v;commit(full)};
   const alphaWrap=el('div');
   const drawAlpha=()=>{alphaWrap.textContent='';const p=C.panel&&C.panel!=='auto'?C.panel:coverDefaults().panel;
     if(!p||p==='none'){alphaWrap.append(el('p',{class:'note'},'No box behind the text. Choose Light or Dark to add one.'));return}
-    alphaWrap.append(fRange('Box opacity',()=>C.alpha==null?panelAlphaDefault():C.alpha,v=>{C.alpha=v;commit();previewFn()},0,100,v=>v+'%'))};
+    alphaWrap.append(fRange('Box opacity',()=>C.alpha==null?panelAlphaDefault():C.alpha,v=>{C.alpha=v;commit()},0,100,v=>v+'%'))};
   box.append(
-    fChips('Text position',{auto:'Artwork default',top:'Top',upper:'Upper',center:'Center',lower:'Lower',bottom:'Bottom'},()=>C.pos||'auto',v=>{C.pos=v;commit();previewFn()}),
-    grid(fRange('Text size',()=>C.size||100,v=>{C.size=v;commit();previewFn()},70,130,v=>v+'%'),fRange('Spacing between lines',()=>C.spacing==null?100:C.spacing,v=>{C.spacing=v;commit();previewFn()},40,180,v=>v+'%')),
-    fChips('Box behind text',{auto:'Artwork default',light:'Light',dark:'Dark',none:'None'},()=>C.panel||'auto',v=>{C.panel=v;C.alpha=null;commit();previewFn();drawAlpha()}),
+    fChips('Text position',{auto:'Artwork default',top:'Top',upper:'Upper',center:'Center',lower:'Lower',bottom:'Bottom'},()=>C.pos||'auto',v=>{C.pos=v;commit()}),
+    grid(fRange('Text size',()=>C.size||100,v=>{C.size=v;commit()},70,130,v=>v+'%'),fRange('Spacing between lines',()=>C.spacing==null?100:C.spacing,v=>{C.spacing=v;commit()},40,180,v=>v+'%')),
+    fChips('Box behind text',{auto:'Artwork default',light:'Light',dark:'Dark',none:'None'},()=>C.panel||'auto',v=>{C.panel=v;C.alpha=null;commit();drawAlpha()}),
     alphaWrap,
     el('div',null,sbtn('Reset layout',()=>{Object.assign(C,{pos:'auto',size:100,spacing:100,panel:'auto',alpha:null});commit(true)},{cls:'sm quiet'})));
   drawAlpha();
@@ -1550,7 +1630,7 @@ function tabRep(){
   return w;
 }
 function ensCard(pg,k,n,mv){
-  const T=THEMES[cfg.theme],acc=()=>pg.accent||(cfg.colors&&cfg.colors.accent)||T.accent;
+  const T=THEMES[cfg.theme]||THEMES.winter,acc=()=>pg.accent||(cfg.colors&&cfg.colors.accent)||T.accent;
   const c=track(el('section',{class:'card ens',style:`--ea:${acc()}`}),pg);
   const name=el('input',{type:'text',class:'big','aria-label':'Ensemble name',placeholder:'Ensemble name'});name.value=pg.heading||'';
   name.addEventListener('input',()=>{pg.heading=name.value;commit()});
@@ -1574,7 +1654,10 @@ function ensCard(pg,k,n,mv){
   c.append(el('div',{class:'tbar'},
     el('div',{class:'row'},sbtn('Add piece',()=>{const it={title:'',composer:'',detail:'',note:''};items.push(it);newObj=it;commit(true)},{icon:'plus',cls:'sm gold'})),
     el('div',{class:'row'},lists.length?el('span',{class:'badge gold'},`Class list: ${cnt} student${cnt===1?'':'s'}`):el('span',{class:'note'},'No class list yet'),
-      sbtn(lists.length?'Edit class list':'Add class list',()=>{lists.forEach(l=>openCL.add(l));tab='class';renderEditor();sBody.scrollTop=0},{cls:'sm'}))));
+      sbtn(lists.length?'Edit class list':'Add class list',()=>{
+        if(!lists.length){const m={first:'',last:'',instrument:'',grade:''},pg2={type:'classlist',heading:pg.heading||'Class List',sub:'',members:[m],nameFmt:'initial',groupBy:true,showGrade:false,order:'score'};
+          const i=cfg.pages.indexOf(pg);cfg.pages.splice(i+blockLen(i),0,pg2);openCL.add(pg2);lastEdit=pg2;newObj=m;tab='class';commit(true);return}
+        lists.forEach(l=>openCL.add(l));tab='class';renderEditor();sBody.scrollTop=0},{cls:'sm'}))));
   const tb=el('div',{class:'tbl'});
   tb.append(el('div',{class:'tr hd'},el('span'),el('span',null,'Title'),el('span',null,'Composer / arranger'),el('span',null,'Performers (optional)'),el('span')));
   const items=pg.items=pg.items||[];
@@ -1755,6 +1838,7 @@ function applyPending(){
     if(at<0){at=cfg.pages.length;while(at>0&&['thanks','events'].includes(cfg.pages[at-1].type))at--}
     cfg.pages.splice(at,0,pg);added++;lastEdit=pg;
   });
+  if(!added&&!updated){pending=null;renderEditor();toast('Nothing was selected, so no class lists were added.');return}
   pending=null;commit(true);
   toast(`${added?added+' class list page'+(added>1?'s':'')+' added':''}${added&&updated?', ':''}${updated?updated+' updated':''}.`);
 }
@@ -1796,13 +1880,17 @@ function tabClass(){
     w.append(pc);
   }
   const lists=cfg.pages.filter(p=>p.type==='classlist');
-  lists.forEach(pg=>w.append(clCard(pg)));
+  const PL=pageList();lists.forEach(pg=>w.append(clCard(pg,PL)));
   w.append(el('datalist',{id:'instList'},...INSTRUMENTS.map(x=>el('option',{value:x}))));
   return w;
 }
-function clCard(pg){
+function clCard(pg,PL){
   const mem=pg.members=pg.members||[],c=track(card('','', 'ens'),pg);
-  const pages=pageList().filter(x=>x.src===pg).length;
+  const pages=(PL||pageList()).filter(x=>x.src===pg).length;
+  /* Buttons inside one list redraw only that list, not the whole tab (lists can hold hundreds of students). */
+  const redraw=()=>{const n=clCard(pg),sc=sBody.scrollTop;c.replaceWith(n);sBody.scrollTop=sc;
+    if(newObj){newObj=null;const x=n.querySelector('[data-new]');if(x){x.scrollIntoView({block:'center'});x.focus({preventScroll:true})}}};
+  const local=fn=>()=>{fn();commit();redraw()};
   const name=el('input',{type:'text',class:'big','aria-label':'Class list heading'});name.value=pg.heading||'';name.addEventListener('input',()=>{pg.heading=name.value;commit()});
   const idx=cfg.pages.indexOf(pg);
   c.append(el('div',{class:'ens-h'},el('div',{class:'t'},el('span',{class:'kicker'},'Class list'),name),
@@ -1822,10 +1910,10 @@ function clCard(pg){
       fCheck('Show grade',()=>pg.showGrade,v=>{pg.showGrade=v;commit()}))
   ));
   const open=openCL.has(pg);
-  const bar=el('div',{class:'tbar'},el('div',{class:'row'},sbtn(open?'Hide student list':'Show student list ('+mem.length+')',()=>{open?openCL.delete(pg):openCL.add(pg);renderEditor()},{icon:'edit',cls:'sm'}),
-    open?sbtn('Add student',()=>{const m={first:'',last:'',instrument:'',grade:''};mem.unshift(m);newObj=m;commit(true)},{icon:'plus',cls:'sm gold'}):null,
-    open?sbtn('Sort by last name',()=>{mem.sort((a,b)=>String(a.last).localeCompare(String(b.last))||String(a.first).localeCompare(String(b.first)));commit(true)},{icon:'sort',cls:'sm'}):null,
-    open?sbtn('Fix capitalization',()=>{mem.forEach(m=>{m.first=properCase(m.first);m.last=properCase(m.last);m.instrument=properCase(m.instrument)});commit(true)},{cls:'sm'}):null));
+  const bar=el('div',{class:'tbar'},el('div',{class:'row'},sbtn(open?'Hide student list':'Show student list ('+mem.length+')',()=>{open?openCL.delete(pg):openCL.add(pg);redraw()},{icon:'edit',cls:'sm'}),
+    open?sbtn('Add student',local(()=>{const m={first:'',last:'',instrument:'',grade:''};mem.unshift(m);newObj=m}),{icon:'plus',cls:'sm gold'}):null,
+    open?sbtn('Sort by last name',local(()=>{mem.sort((a,b)=>String(a.last).localeCompare(String(b.last))||String(a.first).localeCompare(String(b.first)))}),{icon:'sort',cls:'sm'}):null,
+    open?sbtn('Fix capitalization',local(()=>{mem.forEach(m=>{m.first=properCase(m.first);m.last=properCase(m.last);m.instrument=properCase(m.instrument)})}),{cls:'sm'}):null));
   c.append(bar);
   if(!open)c.append(el('span',{class:'note'},'For student privacy, many schools print first names with a last initial.'));
   if(open){
@@ -1834,7 +1922,7 @@ function clCard(pg){
     mem.forEach((m,j)=>{
       const inp=(k,ph,list)=>{const x=el('input',{type:'text',placeholder:ph,'aria-label':`${ph}, student ${j+1}`,list:list||null});x.value=m[k]||'';x.addEventListener('input',()=>{m[k]=x.value;commit()});return x};
       tb.append(el('div',{class:'tr cl-r'},el('span',{class:'num'},j+1),markNew(m,inp('first','First name')),inp('last','Last name'),inp('instrument','Instrument or voice','instList'),inp('grade','Grade'),
-        el('span',{class:'ra'},ib('del','Remove student',()=>{mem.splice(j,1);commit(true)},false,'del'))));
+        el('span',{class:'ra'},ib('del','Remove student',local(()=>{mem.splice(j,1)}),false,'del'))));
     });
     c.append(tb);
   }
@@ -1877,12 +1965,12 @@ function tabAck(){
 function tabLook(){
   const w=wrap();
   const tc=card('Type and emblem');
-  tc.append(fChips('Font style',Object.fromEntries(Object.entries(FONTS).map(([k,f])=>[k,f.name])),()=>cfg.font,v=>{cfg.font=v;applyTheme();commit()}),
+  tc.append(fChips('Font style',Object.fromEntries(Object.entries(FONTS).map(([k,f])=>[k,f.name])),()=>cfg.font,v=>{cfg.font=v;themeLook();commit()}),
     fChips('Cover emblem (plain covers)',EMBLEMS,()=>cfg.emblem,v=>{cfg.emblem=v;commit()}));
   w.append(tc);
   const cc=card('Fine-tune colors','Start from a theme on the Event & Cover tab, then adjust.');
-  const T=()=>THEMES[cfg.theme];
-  cc.append(grid(...[['cover','Cover'],['accent','Accent'],['paper','Paper']].map(([k,l])=>fColor(l,()=>(cfg.colors&&cfg.colors[k])||T()[k],v=>{cfg.colors=cfg.colors||{};cfg.colors[k]=v;applyTheme();commit()},()=>{if(cfg.colors)delete cfg.colors[k];applyTheme();commit()}))));
+  const T=()=>THEMES[cfg.theme]||THEMES.winter;
+  cc.append(grid(...[['cover','Cover'],['accent','Accent'],['paper','Paper']].map(([k,l])=>fColor(l,()=>(cfg.colors&&cfg.colors[k])||T()[k],v=>{cfg.colors=cfg.colors||{};cfg.colors[k]=v;themeLook();commit()},()=>{if(cfg.colors)delete cfg.colors[k];applyTheme();commit()}))));
   w.append(cc);
   const A=cfg.anim,ac=card('Animation','Plays over the program for the whole concert. It pauses for people who turn on reduced motion.');
   ac.append(fChips('Effect',ANIMS,()=>A.type,v=>{A.type=v;liveLook()}),
@@ -1894,11 +1982,11 @@ function tabLook(){
     fColor('One color for everything',()=>A.color||'#ffffff',v=>{A.color=v;liveLook()},()=>{A.color='';liveLook()}));
   w.append(ac);
   const M=cfg.motion,mc=card('Motion','Small touches that make the program feel alive.');
-  mc.append(fCheck('Opening animation',()=>M.intro,v=>{M.intro=v;saveDraft();setSaved(true)},'The program floats onto the screen when it first opens.'),
+  mc.append(fCheck('Opening animation',()=>M.intro,v=>{M.intro=v;saveSoon()},'The program floats onto the screen when it first opens.'),
     fCheck('Shimmer on the cover title',()=>M.shine,v=>{M.shine=v;commit()},'A slow foil glint passes across the concert title.'));
   w.append(mc);
   const pc=card('Page turns');
-  pc.append(fRange('Page-turn feel',()=>cfg.turn.feel,v=>{cfg.turn.feel=v;saveDraft()},0,100,v=>v<34?'Soft':v<67?'Medium':'Quick'));
+  pc.append(fRange('Page-turn feel',()=>cfg.turn.feel,v=>{cfg.turn.feel=v;saveSoon()},0,100,v=>v<34?'Soft':v<67?'Medium':'Quick'));
   w.append(pc);
   return w;
 }
@@ -1952,7 +2040,8 @@ function tabOrder(){
 /* =========== 8. Publish =========== */
 const fileName=()=>(norm(cfg.show.title)||'concert program').replace(/ /g,'-')+'.json';
 function exportFile(){downloadText(fileName(),JSON.stringify(cfg,null,2),'application/json');toast('Program file downloaded.')}
-function importText(txt){let d;try{d=JSON.parse(txt);d=d&&d.program&&d.program.pages?d.program:d;normalize(d)}catch(e){toast('That file is not a program file.');return false}
+function importText(txt){let d;try{d=JSON.parse(txt);d=d&&d.program&&d.program.pages?d.program:d;
+    if(!d||typeof d!=='object'||!Array.isArray(d.pages)||!d.show||typeof d.show!=='object')throw 0;normalize(d)}catch(e){toast('That file is not a program file.');return false}
   if(homeMode||!CUR){startProgram(d).then(()=>toast('Program imported.'));return true}
   cfg=normalize(d);pending=null;applyTheme();FX.configure(cfg.anim);commit(true);toast('Program loaded.');return true}
 /* Signed-in teachers' links start with their user name, so two teachers never want the same link. */
@@ -1982,11 +2071,15 @@ function shareCard(){
   const err=el('div',{class:'err',role:'alert'});
   const nid='f'+(++uid),nm=el('input',{type:'text',id:nid,autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'lincoln-winter-band-2026'});
   const pre=!live&&ACC?userPrefix(ACC.user)+'-':'';
-  nm.value=live||(pre?suggestRest():suggestSlug());if(live)nm.disabled=true;
+  /* one link per program: another program of yours already using a name makes it unavailable here */
+  const usedBy=k=>Object.values(LIB.items).find(x=>x.id!==CUR&&x.slug===k)||Object.values(cloudIdx).find(x=>x.id!==CUR&&x.slug===k);
+  let sug=live||(pre?suggestRest():suggestSlug());
+  if(!live){const base=sug,max=pre?50-pre.length:50;for(let i=2;usedBy(pre+sug)&&i<100;i++)sug=base.slice(0,max-String(i).length-1).replace(/-+$/,'')+'-'+i}
+  nm.value=sug;if(live)nm.disabled=true;
   if(pre){nm.maxLength=50-pre.length;nm.placeholder='winter-program'}
   const prev=el('div',{class:'note'});const sp=()=>{prev.textContent=live?'Publishing again replaces the program at this link.':'Link: '+progUrl(pre+(nm.value.replace(/-+$/,'')||'…'))};
   nm.addEventListener('input',()=>{const p=nm.selectionStart,v=cleanSlug(nm.value);if(v!==nm.value){nm.value=v;try{nm.setSelectionRange(p,p)}catch(e){}}sp()});sp();
-  const cid='f'+(++uid),code=el('input',{type:'password',id:cid,autocomplete:'off',placeholder:'From your music department'});code.value=localStorage.getItem('concert-program-code')||'';
+  const cid='f'+(++uid),code=el('input',{type:'password',id:cid,autocomplete:'off',placeholder:'From your music department'});try{code.value=localStorage.getItem('concert-program-code')||''}catch(e){}
   const agree=el('input',{type:'checkbox'});agree.checked=!!live;
   const label=live?'Update published program':'Publish program';
   const btn=sbtn(label,async()=>{
@@ -1994,6 +2087,9 @@ function shareCard(){
     if(!slugOk(k)){err.textContent='Use 3 to 50 lowercase letters, numbers and single dashes, for example lincoln-winter-band-2026.';nm.focus();return}
     if(!ACC&&!code.value.trim()){err.textContent='Enter the access code.';code.focus();return}
     if(!agree.checked){err.textContent='Please check the box about student names first.';return}
+    if(ACC&&!live){try{const j=await callCloud('list',{token:ACC.token});const f={};j.programs.forEach(x=>f[x.id]=x);cloudIdx=f}catch(e){}}
+    const other=!live&&usedBy(k);
+    if(other){err.textContent=`You already use this link for “${other.title||'another program'}”. Choose a different link name.`;nm.focus();return}
     const mine=getPubs()[k];
     btn.disabled=true;btn.querySelector('span').textContent='Publishing…';
     try{
@@ -2027,33 +2123,38 @@ async function takeOffline(k){const p=getPubs()[k];await callCloud('delete',{slu
 /* ---------------- My programs (home screen) ---------------- */
 let homeMode=false,recoveryShown='',acctTab='in';
 function openHome(){
-  if(CUR){saveDraft();cloudSave()}
+  if(CUR){const pend=t1||t2||touched;clearTimeout(t1);t1=0;clearTimeout(t2);t2=0;if(pend)saveDraft();touched=false;cloudSave()}   // an unchanged program keeps its date
   homeMode=true;CUR='';SLUG='';history.replaceState(null,'',location.pathname);
-  studio.classList.add('open','home-mode');app.inert=true;document.body.classList.add('editing');renderHome();
+  FX.pause(true);studio.classList.add('open','home-mode');app.inert=true;document.body.classList.add('editing');renderHome();
 }
 function leaveHome(){homeMode=false;studio.classList.remove('home-mode')}
-async function openProgram(id){
-  let data=store.get(PKEY(id),null);const loc=LIB.items[id],c=cloudIdx[id];
+async function openProgram(id,given){
+  let data=store.get(PKEY(id),null)||given||null;const loc=LIB.items[id],c=cloudIdx[id];
   if(ACC&&(c||(loc&&loc.cloud))){
     try{const j=await callCloud('load',{token:ACC.token,id});
-      if(!data||!loc||(j.meta&&j.meta.updated||0)>=(loc.updated||0)){data=j.program;LIB.items[id]=Object.assign({},loc||{},j.meta||{},{id,cloud:true});store.set(PKEY(id),data);saveLib()}}
+      if(!data||!loc||(j.meta&&j.meta.updated||0)>=(loc.updated||0)){data=j.program;LIB.items[id]=Object.assign({},loc||{},j.meta||{},{id,cloud:true,owner:ACC.user});LIB.items[id].synced=LIB.items[id].updated;store.set(PKEY(id),data);saveLib()}}
     catch(e){if(!data){toast(e.message);return}}
   }
   if(!data){toast('That program could not be opened.');return}
   CUR=id;SLUG='';history.replaceState(null,'','?open='+id);
-  cfg=normalize(data);pending=null;lastEdit='cover';state.rest=state.t=0;applyTheme();FX.configure(cfg.anim);rebuild();
+  cfg=normalize(data);pending=null;lastEdit='cover';state.rest=state.t=0;applyTheme();FX.configure(cfg.anim);bookDirty=true;touched=false;
   leaveHome();tab='event';renderEditor();sBody.scrollTop=0;
 }
 function startProgram(data,slug){
   const id=newId();CUR=id;LIB.items[id]={id,slug:slug||''};cfg=normalize(data);saveDraft();
   if(ACC){cloudDirty=true;cloudSave()}
-  return openProgram(id);
+  return openProgram(id,cfg);
 }
 async function programData(id){let d=store.get(PKEY(id),null);if(!d&&ACC&&cloudIdx[id]){try{d=(await callCloud('load',{token:ACC.token,id})).program}catch(e){}}return d}
 async function syncUp(){
   if(!ACC)return 0;let n=0;
-  for(const it of Object.values(LIB.items)){if(cloudIdx[it.id])continue;const d=store.get(PKEY(it.id),null);if(!d)continue;
-    try{await callCloud('save',{token:ACC.token,id:it.id,program:d,meta:{title:it.title,slug:it.slug||'',updated:it.updated||Date.now(),date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;cloudIdx[it.id]=it;n++}catch(e){if(e.status===401)break}}
+  for(const it of Object.values(LIB.items)){
+    /* Upload programs made on this device, and account programs edited here since they were last saved to the account.
+       Never another account's programs, and never over a newer copy in the account. */
+    if(it.owner&&it.owner!==ACC.user)continue;const cl=cloudIdx[it.id];
+    if(!(cl?(it.updated||0)>(cl.updated||0):(!it.cloud||(it.owner===ACC.user&&(it.updated||0)>(it.synced||0)))))continue;
+    const d=store.get(PKEY(it.id),null);if(!d)continue;
+    try{await callCloud('save',{token:ACC.token,id:it.id,program:d,meta:{title:it.title,slug:it.slug||'',updated:it.updated||Date.now(),date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;it.owner=ACC.user;it.synced=it.updated;cloudIdx[it.id]=it;n++}catch(e){if(e.status===401)break}}
   saveLib();return n;
 }
 const ago=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/6e4);if(m<1)return'just now';if(m<60)return m+' min ago';const h2=Math.round(m/60);if(h2<24)return h2+' hr ago';const d=Math.round(h2/24);return d<31?d+' day'+(d>1?'s':'')+' ago':new Date(t).toLocaleDateString()};
@@ -2063,7 +2164,7 @@ function progCard(it){
   const dateTxt=it.date?(()=>{try{return new Date(it.date+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}catch(e){return it.date}})():'';
   const meta=el('div',{class:'meta'},dateTxt?el('span',null,'Concert: '+dateTxt):null,el('span',null,'Edited '+ago(it.updated)),
     el('div',{class:'row',style:'gap:6px;margin-top:4px'},it.slug?el('span',{class:'badge ok'},'Published'):el('span',{class:'badge'},'Not published'),
-      ACC?(cloudIdx[it.id]?el('span',{class:'badge'},'In your account'):el('span',{class:'badge'},'This device only')):null));
+      ACC?(cloudIdx[it.id]||(it.cloud&&(!it.owner||it.owner===ACC.user))?el('span',{class:'badge'},'In your account'):el('span',{class:'badge'},'This device only')):null));
   const acts=el('div',{class:'acts2'},sbtn('Open',()=>openProgram(it.id),{icon:'edit',cls:'sm gold'}),
     it.slug?sbtn('Copy link',()=>copyText(progUrl(it.slug),'Link copied.'),{icon:'copy',cls:'sm'}):null,
     it.slug?el('a',{class:'sbtn sm',href:progUrl(it.slug),target:'_blank',rel:'noopener'},'View'):null,
@@ -2082,7 +2183,12 @@ function accountCard(){
     el('div',{class:'addbar'},sbtn('Copy code',()=>copyText(recoveryShown,'Recovery code copied.'),{icon:'copy',cls:'sm'}),sbtn('I saved it',()=>{recoveryShown='';renderHome()},{cls:'sm gold'})));c.append(r)}
   if(ACC){c.append(el('div',{class:'acct'},el('div',null,'Signed in as ',el('b',null,ACC.user),el('div',{class:'note'},'Your programs save to your account as you work.')),
     el('div',{class:'row'},sbtn('Sign out',()=>{ACC=null;store.del(ACC_KEY);cloudIdx={};renderHome()},{cls:'sm'}),
-      sbtn('Sign out and clear this device',()=>confirmTwice('clear','Tap again. Programs not saved to your account will be lost.',()=>{Object.keys(LIB.items).forEach(id=>{if(cloudIdx[id]){store.del(PKEY(id));delete LIB.items[id]}});saveLib();ACC=null;store.del(ACC_KEY);cloudIdx={};toast('Signed out. This device no longer has your account programs.');renderHome()}),{cls:'sm danger'}))));return c}
+      sbtn('Sign out and clear this device',()=>confirmTwice('clear','Tap again. Programs not saved to your account will be lost.',()=>{let kept=0;Object.keys(LIB.items).forEach(id=>{const it=LIB.items[id],cl=cloudIdx[id];
+        if(!cl&&!it.cloud)return;   // made on this device, never in the account
+        const safe=cl?(cl.updated||0)>=(it.updated||0):(it.owner===ACC.user&&(it.synced||0)>=(it.updated||0));
+        if(safe){store.del(PKEY(id));delete LIB.items[id]}else kept++});
+      saveLib();ACC=null;store.del(ACC_KEY);cloudIdx={};
+      toast(kept?`Signed out. ${kept} program${kept>1?'s have':' has'} changes not yet in your account, so ${kept>1?'they were':'it was'} kept on this device.`:'Signed out. This device no longer has your account programs.');renderHome()}),{cls:'sm danger'}))));return c}
   const seg=el('div',{class:'seg'});[['in','Sign in'],['up','Create account'],['reset','Forgot password']].forEach(([k,l])=>{const b=el('button',{type:'button',class:'chip','aria-pressed':acctTab===k},l);b.addEventListener('click',()=>{acctTab=k;renderHome()});seg.append(b)});
   const f=(ph,type,ac)=>{const x=el('input',{type,placeholder:ph,'aria-label':ph,autocomplete:ac||'off',autocapitalize:'off',spellcheck:'false'});return x};
   const user=f('User name or school email','text','username'),pw=f(acctTab==='reset'?'New password (8 or more characters)':'Password',
@@ -2093,7 +2199,8 @@ function accountCard(){
     try{const body={user:user.value.trim(),password:pw.value};if(acctTab==='up')body.code=code.value.trim();if(acctTab==='reset')body.recovery=code.value.trim();
       const j=await callCloud(acctTab==='in'?'login':acctTab==='up'?'signup':'reset',body);
       ACC={user:j.user,token:j.token};store.set(ACC_KEY,ACC);if(j.recovery)recoveryShown=j.recovery;
-      await renderHome(true);const n=await syncUp();if(n)toast(`Added ${n} program${n>1?'s':''} from this device to your account.`);renderHome();
+      await renderHome();   // fetch the account's list first, so newer cloud edits are never overwritten
+      const n=await syncUp();if(n)toast(`Added ${n} program${n>1?'s':''} from this device to your account.`);renderHome();
     }catch(e){err.textContent=e.message;go.disabled=false}},{cls:'gold'});
   const form=el('form',{style:'display:grid;gap:10px;max-width:440px'},user,acctTab!=='in'?code:null,pw,err,el('div',null,go));
   form.addEventListener('submit',e=>{e.preventDefault();go.click()});
@@ -2120,7 +2227,7 @@ async function renderHome(skipFetch){
   items.forEach(it=>list.append(progCard(it)));
   if(!items.length)list.append(el('p',{class:'note'},ACC?'No programs yet. Press New program to start.':'No programs in this browser yet. Press New program to start, or sign in to see programs saved to your account.'));
   if(CONF.publishEndpoint)w.append(editCodeCard());
-  if(CONF.publishEndpoint&&localStorage.getItem('concert-program-admin-device'))w.append(el('p',{class:'note',style:'text-align:center;margin:6px 0 18px'},el('a',{href:'admin.html',style:'color:#e3c27a'},'Admin page')));
+  if(CONF.publishEndpoint&&(()=>{try{return localStorage.getItem('concert-program-admin-device')}catch(e){return null}})())w.append(el('p',{class:'note',style:'text-align:center;margin:6px 0 18px'},el('a',{href:'admin.html',style:'color:#e3c27a'},'Admin page')));
   const sc=sBody.scrollTop;sBody.textContent='';sBody.append(w);sBody.scrollTop=sc;
   if(ACC&&!skipFetch){try{const j=await callCloud('list',{token:ACC.token});const fresh={};j.programs.forEach(p=>fresh[p.id]=p);
     const changed=JSON.stringify(fresh)!==JSON.stringify(cloudIdx);cloudIdx=fresh;if(changed)renderHome(true)}catch(e){if(e.status===401)renderHome(true)}}
@@ -2130,8 +2237,10 @@ function tabPublish(){
   const w=wrap();
   w.append(shareCard());
   const pc=card('Back up your program','Your edits are saved in this browser. Export a program file as a backup, or to move it to another computer.');
-  const ta=el('textarea',{rows:5,readonly:'','aria-label':'Program data',style:'font:12px/1.4 ui-monospace,Menlo,monospace'});ta.value=JSON.stringify(cfg);
-  pc.append(el('div',{class:'addbar'},sbtn('Export program file',exportFile,{icon:'dl',cls:'gold'}),sbtn('Copy program data',()=>{ta.select();let p;try{p=navigator.clipboard.writeText(ta.value)}catch(e){p=Promise.reject()}p.then(()=>toast('Copied.')).catch(()=>toast('Select the text and copy it.'))},{icon:'copy'})),ta);
+  const ta=el('textarea',{rows:5,readonly:'','aria-label':'Program data',style:'font:12px/1.4 ui-monospace,Menlo,monospace'}),full=()=>JSON.stringify(cfg);
+  /* An uploaded picture can be a megabyte of text: show it shortened (Copy still copies everything). */
+  ta.value=cfg.customArt&&cfg.customArt.src?JSON.stringify(cfg,(k,v)=>k==='src'&&typeof v==='string'&&v.startsWith('data:')?v.slice(0,64)+'…':v):full();
+  pc.append(el('div',{class:'addbar'},sbtn('Export program file',exportFile,{icon:'dl',cls:'gold'}),sbtn('Copy program data',()=>{let p;try{p=navigator.clipboard.writeText(full())}catch(e){p=Promise.reject()}p.then(()=>toast('Copied.')).catch(()=>{ta.value=full();ta.select();toast('Select the text and copy it.')})},{icon:'copy'})),ta);
   w.append(pc);
   const ic=card('Open a saved program','Load a program file you exported earlier, or paste program data.');
   const imp=el('textarea',{rows:4,placeholder:'Paste program data here','aria-label':'Paste program data'});
@@ -2147,6 +2256,7 @@ const TABS=[['event','1. Event & Cover',tabEvent],['note','2. Director’s Note'
   ['ack','5. Acknowledgments & Events',tabAck],['look','6. Look & Animation',tabLook],['order','7. Page Order',tabOrder],['publish','8. Publish',tabPublish]];
 function renderEditor(){
   if(homeMode)return renderHome(true);
+  if(themeDirty&&tab==='event'){themeDirty=false;applyTheme()}
   sTabs.textContent='';
   TABS.forEach(([k,l])=>{const b=el('button',{type:'button',role:'tab','aria-selected':tab===k},l);b.addEventListener('click',()=>{if(tab!==k){tab=k;renderEditor();sBody.scrollTop=0}});sTabs.append(b)});
   previewFn=null;
@@ -2154,17 +2264,22 @@ function renderEditor(){
   const cur=sTabs.querySelector('[aria-selected="true"]');if(cur&&cur.scrollIntoView)cur.scrollIntoView({block:'nearest',inline:'nearest'});
   if(newObj){newObj=null;const x=sBody.querySelector('[data-new]');if(x){x.scrollIntoView({block:'center'});x.focus({preventScroll:true})}}
 }
-function openEditor(){studio.classList.add('open');app.inert=true;document.body.classList.add('editing');setSaved(true);renderEditor();setTimeout(()=>{const b=sTabs.querySelector('[aria-selected="true"]');b&&b.focus({preventScroll:true})},60)}
+function openEditor(){FX.pause(true);editDirty=touched=false;studio.classList.add('open');app.inert=true;document.body.classList.add('editing');setSaved(true);renderEditor();setTimeout(()=>{const b=sTabs.querySelector('[aria-selected="true"]');b&&b.focus({preventScroll:true})},60)}
 function closeEditor(){
   studio.classList.remove('open');app.inert=false;document.body.classList.remove('editing');
-  clearTimeout(t1);saveDraft();cloudSave();rebuild();
+  clearTimeout(t1);t1=0;clearTimeout(t2);t2=0;
+  if(touched||bookDirty)saveDraft();cloudSave();
+  if(editDirty||bookDirty||!leaves.length)rebuild();else if(themeDirty)applyTheme();
+  if((themeDirty||editDirty)&&cfg.anim.mix==='theme')FX.configure(cfg.anim);   // re-read the theme colors (applied when FX resumes)
+  editDirty=touched=themeDirty=false;
+  FX.pause(false);   // after the theme is applied: 'Match my theme' effects read its colors
   let i=-1;if(lastEdit==='cover')i=0;else if(lastEdit)i=P.findIndex(x=>x===lastEdit||x.src===lastEdit);
   if(i>=0)goPage(i,true);
   $('#btnEdit').focus({preventScroll:true});
 }
 $('#btnEdit').addEventListener('click',()=>{
   if(studioOpen())return closeEditor();
-  if(SLUG){let it=libBySlug(SLUG);if(!it){const id=newId();it=LIB.items[id]={id,slug:SLUG,title:cfg.show.title,updated:Date.now()};store.set(PKEY(id),cfg);saveLib()}location.href='?open='+it.id+'#edit';return}
+  if(SLUG){let it=libBySlug(SLUG);if(!it){const id=newId();it=LIB.items[id]={id,slug:getPubs()[SLUG]?SLUG:'',title:cfg.show.title,updated:Date.now()};store.set(PKEY(id),cfg);saveLib()}location.href='?open='+it.id+'#edit';return}
   if(!CUR)return openHome();
   openEditor()});
 $('#sHome').addEventListener('click',openHome);
@@ -2173,7 +2288,7 @@ $('#sExport').addEventListener('click',exportFile);
 $('#sImport').addEventListener('click',()=>$('#sImportFile').click());
 $('#sImportFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)importText(await f.text())});
 studio.addEventListener('keydown',e=>{if(e.key==='Escape'&&!homeMode&&!e.target.closest('input,textarea,select'))closeEditor()});
-addEventListener('hashchange',()=>{applyTheme();if(wantsEdit())openEditor()});
+addEventListener('hashchange',()=>{applyTheme();if(wantsEdit()){if(SLUG)$('#btnEdit').click();else openEditor()}});
 
 /* =====================================================================
    START
@@ -2182,15 +2297,20 @@ addEventListener('hashchange',()=>{applyTheme();if(wantsEdit())openEditor()});
   if(SLUG){
     const msg=el('div',{id:'loadMsg'},'Opening the program…');stage.append(msg);
     const prog=await fetchProgram(SLUG);
-    if(!prog){msg.innerHTML='<div>We could not find this program.<br><small style="opacity:.75">If it was published in the last minute or two, refresh the page in a moment.</small></div>';return}
-    msg.remove();cfg=normalize(prog);
+    if(!prog){msg.innerHTML=prog===undefined?'<div>This program could not load.<br><small style="opacity:.75">Check your internet connection, then refresh the page.</small></div>':'<div>We could not find this program.<br><small style="opacity:.75">If it was published in the last minute or two, refresh the page in a moment.</small></div>';return}
+    cfg=normalize(prog);
+    if(document.fonts){const F=FONTS[cfg.font]||FONTS.classic,U=FONTS.modern.body;await Promise.race([Promise.all([`500 1em ${F.display}`,`600 1em ${F.display}`,`1em ${F.body}`,`italic 1em ${F.body}`,`600 1em ${F.body}`,`1em ${U}`,`500 1em ${U}`,`700 1em ${U}`].map(f=>document.fonts.load(f).catch(()=>{}))),new Promise(r=>setTimeout(r,1000))])}
+    msg.remove();
   }else if(CUR&&!LIB.items[CUR]&&ACC){
     try{const j=await callCloud('load',{token:ACC.token,id:CUR});store.set(PKEY(CUR),j.program);LIB.items[CUR]=Object.assign({id:CUR},j.meta||{},{cloud:true});saveLib();cfg=normalize(j.program)}catch(e){CUR=''}
   }else if(CUR&&!LIB.items[CUR])CUR='';
   if(!SLUG&&CONF.publishEndpoint)fetch(CONF.publishEndpoint.replace(/\/+$/,'')+'/status').then(r=>r.json()).then(j=>{ACCOUNTS=!!j.accounts;if(homeMode)renderHome()}).catch(()=>{});
-  new ResizeObserver(()=>layout()).observe(stage);
-  applyTheme();layout();FX.configure(cfg.anim);updateUI();
-  if(!SLUG&&!CUR)openHome();else if(wantsEdit())openEditor();else playIntro();
+  new ResizeObserver(()=>{if(leaves.length||!studioOpen())layout()}).observe(stage);   // no book is built while the studio covers it
+  applyTheme();
+  if(!SLUG&&!CUR){openHome();return}
+  if(SLUG&&wantsEdit()){$('#btnEdit').click();return}   // editing a published link makes a copy of it
+  if(wantsEdit()){FX.configure(cfg.anim);openEditor();return}   // the book is built when the editor closes
+  layout();FX.configure(cfg.anim);updateUI();playIntro();
 })();
 setTimeout(()=>$('#hint').classList.add('gone'),9000);
 })();
