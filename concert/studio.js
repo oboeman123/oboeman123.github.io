@@ -252,7 +252,7 @@ function lenText(i){
     case'back':return bad?'The back cover text does not fit, even at half size. Shorten the closing message or the note.':`The back cover text is shrunk to ${i.pct}% of full size to fit.`;
     case'welcome':return bad?'This note is too long for one page, even with the text at half size: the end is crowded or cut off. Shorten it, or move part of it into another note.':`This note is long, so it prints at ${i.pct}% of full size.`;
     case'program':return bad?'Too much for one page, even with the text at half size: the bottom is crowded or cut off. Remove a piece or shorten the details.':`This page is full, so its text prints at ${i.pct}% of full size.`;
-    case'classlist':return bad?'Part of this list does not fit on its page, even with the names at half size.'+(i.longNames?initials:''):`Names on this list print at ${i.pct}% of full size so they fit.`+(i.longNames?initials:'');
+    case'classlist':return bad?'Part of this list does not fit on its page, even with the names at half size.'+(i.longNames?initials:''):`Names on this list print at ${i.pct}% of full size so they fit.`+(i.longNames?initials+' Or turn off “Shrink text so long names fit” in the list’s Layout options.':'');
     default:return bad?'Too much for one page, even with the text at half size: the end is crowded or cut off. Shorten the text.':`This page has a lot of text, so it prints at ${i.pct}% of full size.`;
   }
 }
@@ -734,7 +734,8 @@ function clCard(pg,PL){
     el('div',{class:'fld'},el('span',{class:'lab'},'Layout'),
       fCheck('Group by instrument or voice part',()=>pg.groupBy!==false,v=>{pg.groupBy=v;commit(true)}),
       fCheck('Use score order for sections',()=>pg.order!=='file',v=>{pg.order=v?'score':'file';commit()},'Otherwise sections follow the order in your file.'),
-      fCheck('Show grade',()=>pg.showGrade,v=>{pg.showGrade=v;commit()}))
+      fCheck('Show grade',()=>pg.showGrade,v=>{pg.showGrade=v;commit()}),
+      fCheck('Shrink text so long names fit on one line',()=>pg.fit!==false,v=>{pg.fit=v;commit()},'Turn off to keep every name full size. Long names wrap onto a second line instead.'))
   ));
   const open=openCL.has(pg);
   const bar=el('div',{class:'tbar'},el('div',{class:'row'},sbtn(open?'Hide student list':'Show student list ('+mem.length+')',()=>{open?openCL.delete(pg):openCL.add(pg);redraw()},{icon:'edit',cls:'sm'}),
@@ -1134,4 +1135,4 @@ async function prepare(){
 }
 return{isOpen:studioOpen,openHome,openEditor,closeEditor,prepare};
 };
-window.ConcertStudio.build='9fdfc4e7d2';
+window.ConcertStudio.build='f5712f7112';

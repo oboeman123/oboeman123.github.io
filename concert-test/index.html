@@ -8,7 +8,7 @@
 <script>
 /* The editor is in studio.js and studio.css (a teacher's page loads them as it opens; an audience link never does).
    STUDIO_V must match the build line at the end of studio.js: tools/stamp.mjs sets both after either file changes. */
-const STUDIO_V='6df38c247b';
+const STUDIO_V='4486ea5deb';
 window.__studio=()=>window.__stP||(window.__stP=Promise.all([['link','studio.css'],['script','studio.js']].map(([t,f])=>new Promise((ok,no)=>{
   const e=document.createElement(t);if(t==='link')e.rel='stylesheet';e[t==='link'?'href':'src']=f+'?v='+STUDIO_V;
   e.onload=ok;e.onerror=()=>{e.remove();no(new Error('load'))};document.head.append(e)}))).catch(e=>{window.__stP=null;throw e}));
@@ -229,7 +229,12 @@ h2{font:500 calc(2.05em*var(--dscale))/1.05 var(--display);text-wrap:balance;let
 
 /* ---------- class list pages ---------- */
 .cl{columns:2;column-gap:1.4em;font-size:calc(.88em*var(--clf,1));margin-top:.1em}
-.cl section{margin-bottom:.75em;break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;display:block}
+.cl section{margin-bottom:.75em;display:block}
+.cl section.colcont,.cl section.colbrk{break-before:column;-webkit-column-break-before:always}
+.cl h3.cont{font-style:italic}
+.cl h3.cont i{font-size:1em;opacity:1;font-style:italic}
+.cl.nofit li{white-space:normal}
+.cl.nofit li>span:first-child{min-width:0;overflow-wrap:anywhere}
 .cl h3{font:600 1.1em/1.2 var(--display);color:var(--accent);letter-spacing:.03em;margin:0 0 .15em;break-after:avoid}
 .cl h3 i{font-weight:400;font-style:italic;opacity:.65;font-size:.8em}
 .cl ul{list-style:none;margin:0;padding:0}
@@ -652,8 +657,8 @@ function renderPage(pg,idx){
     case'events':
       inner=`<div class="content"><header><h2>${h(pg.heading)}</h2></header>${ORN}<div class="events">${(pg.items||[]).map(e=>`<div class="ev"><div class="d">${h(e.date)}</div><div><div class="t">${h(e.title)}</div><div class="x">${h(e.detail)}</div></div></div>`).join('')}</div></div>`;break;
     case'classlist':{const src=pg.src,fmt=src.nameFmt||'full',gb=src.groupBy!==false;
-      const body=pg.groups.length&&pg.groups.some(g=>g.list.length)?pg.groups.map(g=>`<section>${g.label?`<h3>${h(g.label)}${g.cont?' <i>(cont.)</i>':''}</h3>`:''}<ul>${g.list.map(m=>`<li><span>${h(fmtName(m,fmt))}</span>${!gb&&m.instrument?`<span class="ins">${h(m.instrument)}</span>`:''}${src.showGrade&&m.grade?`<span class="gr">${h(m.grade)}</span>`:''}</li>`).join('')}</ul></section>`).join(''):'<p class="sub">No students added yet.</p>';
-      inner=`<div class="content"><header><div class="eyebrow">${h(S.title)}</div><h2>${h(src.heading)}${pg.part?'<span class="contd"> continued</span>':''}</h2>${src.sub&&!pg.part?`<p class="sub">${h(src.sub)}</p>`:''}</header>${ORN}<div class="cl">${body}</div></div>`;break}
+      const body=pg.groups.length&&pg.groups.some(g=>g.list.length)?pg.groups.map(g=>`<section data-label="${h(g.label)}">${g.label?`<h3${g.cont?' class="cont"':''}>${h(g.label)}${g.cont?' <i>(continued)</i>':''}</h3>`:''}<ul>${g.list.map(m=>`<li><span>${h(fmtName(m,fmt))}</span>${!gb&&m.instrument?`<span class="ins">${h(m.instrument)}</span>`:''}${src.showGrade&&m.grade?`<span class="gr">${h(m.grade)}</span>`:''}</li>`).join('')}</ul></section>`).join(''):'<p class="sub">No students added yet.</p>';
+      inner=`<div class="content"><header><div class="eyebrow">${h(S.title)}</div><h2>${h(src.heading)}${pg.part?'<span class="contd"> continued</span>':''}</h2>${src.sub&&!pg.part?`<p class="sub">${h(src.sub)}</p>`:''}</header>${ORN}<div class="cl${src.fit===false?' nofit':''}">${body}</div></div>`;break}
     case'endp':cls='endp';inner=`<div class="content"><div class="emb">${emblem(cfg.emblem==='none'?'notes':cfg.emblem)}</div>${ORN}<p class="ept">${h(S.title)}</p></div>`;break;
   }
   if(cover)art=coverAttrs(pg);
@@ -732,15 +737,31 @@ function shrinkAll(items,over,step,min,set){            // same steps as before,
   let act=items.map(n=>({n,f:1}));
   while(act.length){act=act.filter(a=>over(a.n)&&a.f>min);act.forEach(a=>{a.f-=step;set(a.n,a.f)})}
 }
+function colSplit(root){   // an instrument that runs into the next column gets its own "(continued)" heading there
+  root.querySelectorAll('.cl section.colcont').forEach(s=>{const p=s.previousElementSibling,u=p&&p.querySelector('ul');if(u)u.append(...s.querySelectorAll('li'));s.remove()});
+  root.querySelectorAll('.cl section.colbrk').forEach(s=>s.classList.remove('colbrk'));
+  root.querySelectorAll('.cl').forEach(cl=>{const half=cl.clientWidth/2;if(!half)return;
+    for(let n=0;n<3;n++){let moved=false;
+      for(const s of cl.querySelectorAll(':scope>section')){const hd=s.querySelector('h3'),lis=[...s.querySelectorAll('li')];if(!hd||!lis.length)continue;
+        const x=hd.offsetLeft,i=lis.findIndex(li=>li.offsetLeft>x+half/2);if(i<0)continue;
+        if(i===0){s.classList.add('colbrk');moved=true;break}
+        const lab=s.dataset.label||hd.textContent,ns=document.createElement('section');ns.className='colcont';ns.dataset.label=lab;
+        ns.innerHTML='<h3 class="cont"></h3><ul></ul>';ns.firstChild.append(lab+' ',Object.assign(document.createElement('i'),{textContent:'(continued)'}));
+        ns.lastChild.append(...lis.slice(i));s.after(ns);moved=true;break}
+      if(!moved)break}});
+}
 function fitIn(root){
+  root.querySelectorAll('.cl section.colcont').forEach(s=>{const p=s.previousElementSibling,u=p&&p.querySelector('ul');if(u)u.append(...s.querySelectorAll('li'));s.remove()});
   const cls=[...root.querySelectorAll('.cl')];cls.forEach(c=>c.style.setProperty('--clf',1));
-  shrinkAll(cls,c=>[...c.querySelectorAll('li')].some(li=>li.scrollWidth>li.clientWidth+1),.04,.55,(c,f)=>c.style.setProperty('--clf',f.toFixed(2)));
+  shrinkAll(cls.filter(c=>!c.classList.contains('nofit')),c=>[...c.querySelectorAll('li')].some(li=>li.scrollWidth>li.clientWidth+1),.04,.55,(c,f)=>c.style.setProperty('--clf',f.toFixed(2)));
   const lines=[...root.querySelectorAll('.fit1')];lines.forEach(e=>e.style.removeProperty('--lf'));
   const px=n=>{const st=getComputedStyle(n);return parseFloat(st.paddingLeft)+parseFloat(st.paddingRight)};
   const av=new Map();lines.forEach(e=>{const c=e.closest('.content'),m=e.closest('.mid');if(c&&c.clientWidth)av.set(e,c.clientWidth-px(c)-(m?px(m):0))});
   shrinkAll(lines.filter(e=>av.has(e)),e=>e.offsetWidth>av.get(e),.025,.3,(e,f)=>e.style.setProperty('--lf',f.toFixed(3)));
   const cs=[...root.querySelectorAll('.content')];cs.forEach(c=>c.style.setProperty('--fit',1));
+  colSplit(root);
   shrinkAll(cs,c=>c.scrollHeight>c.clientHeight+1,.03,.5,(c,f)=>c.style.setProperty('--fit',f.toFixed(2)));
+  colSplit(root);
 }
 function setOp(l,key,node,v,wc){v=Math.round(v*1000)/1000;if(l.o[key]!==v){l.o[key]=v;node.style.opacity=v;if(wc)node.style.willChange=v>0?'opacity':''}}
 /* Page curl: a turning leaf is rebuilt as nested vertical strips that each rotate a little more than the last */
