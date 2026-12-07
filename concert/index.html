@@ -762,6 +762,10 @@ function buildCurl(l){
   }
   l.el.append(root);l.curl=root;
 }
+/* Safari (every browser on iPhone and iPad) shows hairline gaps between the curl's strips and stutters with that many
+   layers, so there a leaf turns as one piece, with the same shading. */
+const STRIPS=!(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||
+  /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent));
 function curlLeaf(l,p){
   if(!l.curl)buildCurl(l);
   if(!l.bending){l.bending=true;l.el.classList.add('bending');l.el.style.transform='none'}
@@ -779,6 +783,7 @@ function curlLeaf(l,p){
 }
 let pbT=0;
 function prebuild(){
+  if(!STRIPS)return;
   clearTimeout(pbT);
   pbT=setTimeout(()=>{const r=state.rest;leaves.forEach(l=>{const want=l.k>=r-1&&l.k<=r;if(want&&!l.curl){try{buildCurl(l)}catch(e){}}else if(!want&&l.curl&&!l.bending){l.curl.remove();l.curl=null}})},350);
 }
@@ -792,7 +797,7 @@ function applyT(){
     const hide=!(l.k>t-3.5&&l.k<t+3.5)||(!spread&&p>=1);
     if(l.hide!==hide){l.el.style.visibility=hide?'hidden':'visible';l.hide=hide}
     if(hide){l.p=-1;flatLeaf(l);return}
-    if(p>0&&p<1){curlLeaf(l,p);l.p=p}
+    if(p>0&&p<1&&STRIPS){curlLeaf(l,p);l.p=p}
     else{flatLeaf(l);if(l.p!==p){l.el.style.transform=p===0?'none':`rotateY(${(-180*p).toFixed(3)}deg)`;l.p=p}}
     const z=(p>0&&p<1)?200+(p>.5?l.k:-l.k):(p>=1?l.k+1:100-l.k);
     if(l.z!==z){l.el.style.zIndex=z;l.z=z}
