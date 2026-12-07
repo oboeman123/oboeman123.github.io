@@ -237,3 +237,6 @@ details.paste[open]{display:grid;gap:10px}
   #printRoot .psheet:last-child{break-after:auto;page-break-after:auto}
   #printRoot,#printRoot *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+.clcombine{display:grid;gap:8px;margin:4px 0 6px}
+.clcombine select{min-width:0;max-width:100%}

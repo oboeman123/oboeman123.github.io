@@ -199,3 +199,6 @@ details.paste[open]{display:grid;gap:10px}
 .lenwarn[hidden],.lenchip[hidden],.lensum[hidden]{display:none}
 @media(max-width:480px){.ord-r{flex-wrap:wrap;row-gap:4px}.ord-r .tt{flex-basis:calc(100% - 3em)}.ord-r .acts{margin-left:auto}.ord-r.fixed .n{margin-left:0}}
 .dtwrap{display:grid;gap:12px}
+
+.clcombine{display:grid;gap:8px;margin:4px 0 6px}
+.clcombine select{min-width:0;max-width:100%}

@@ -704,6 +704,16 @@ function tabClass(){
   return w;
 }
 const pasteCL=new Set();   // class lists with their paste box open
+const combineCL=new Set();   // class lists with their Combine box open
+/* Moves the students of another class list into this one (each student once) and removes the other list's page. */
+function combineLists(into,from){
+  const key=m=>norm(((m.first||'')+' '+(m.last||'')).trim()||m.name||''),have=new Set(into.members.filter(m=>m.first||m.last||m.name).map(key));
+  let added=0,twice=0;(from.members||[]).forEach(m=>{const k=key(m);if(!k)return;if(have.has(k)){twice++;return}have.add(k);into.members.push(m);added++});
+  into.members=into.members.filter(m=>m.first||m.last||m.name||m.instrument||m.grade);
+  const i=CP.cfg.pages.indexOf(from);if(i>=0)CP.cfg.pages.splice(i,1);
+  openCL.delete(from);combineCL.delete(into);
+  return{added,twice};
+}
 function clCard(pg,PL){
   const mem=pg.members=pg.members||[],c=track(card('','', 'ens'),pg);
   const pages=(PL||pageList()).filter(x=>x.src===pg).length;
@@ -734,8 +744,17 @@ function clCard(pg,PL){
     open?sbtn('Add student',local(()=>{const m={first:'',last:'',instrument:'',grade:''};mem.unshift(m);newObj=m}),{icon:'plus',cls:'sm gold'}):null,
     open?sbtn('Sort by last name',local(()=>{mem.sort((a,b)=>String(a.last).localeCompare(String(b.last))||String(a.first).localeCompare(String(b.first)))}),{icon:'sort',cls:'sm'}):null,
     sbtn('Paste names',()=>{pasteCL.has(pg)?pasteCL.delete(pg):pasteCL.add(pg);redraw();},{icon:'copy',cls:'sm'}),
+    CP.cfg.pages.some(x=>x.type==='classlist'&&x!==pg)?sbtn('Combine with another list',()=>{combineCL.has(pg)?combineCL.delete(pg):combineCL.add(pg);redraw()},{icon:'plus',cls:'sm'}):null,
     open?sbtn('Fix capitalization',local(()=>{mem.forEach(m=>{m.first=properCase(m.first);m.last=properCase(m.last);m.instrument=properCase(m.instrument)})}),{cls:'sm'}):null));
   c.append(bar);
+  if(combineCL.has(pg)){
+    const others=CP.cfg.pages.filter(x=>x.type==='classlist'&&x!==pg),sel=el('select',{'aria-label':'List to combine into '+(pg.heading||'this list')});
+    others.forEach((x,i)=>sel.append(el('option',{value:i},`${x.heading||'Class list'} (${(x.members||[]).filter(m=>m.first||m.last||m.name).length} students)`)));
+    c.append(el('div',{class:'clcombine'},el('p',{class:'note'},`Moves the students from the list you pick into “${pg.heading||'this list'}”, and removes that list’s page. Students on both lists appear once. You can rename this list above.`),
+      el('div',{class:'addbar'},sel,sbtn('Combine',()=>{const from=others[+sel.value];if(!from)return;const r=combineLists(pg,from);commit(true);
+        toast(`Combined. ${r.added} student${r.added===1?'':'s'} from “${from.heading||'the other list'}” added`+(r.twice?`; ${r.twice} already on this list ${r.twice===1?'was':'were'} not added twice.`:'.'))},{icon:'plus',cls:'sm gold'}),
+        sbtn('Cancel',()=>{combineCL.delete(pg);redraw()},{cls:'sm quiet'}))));
+  }
   if(pasteCL.has(pg)){
     const ta=el('textarea',{rows:5,placeholder:'Copy the names in Excel or Google Sheets and paste them here. Include the header row if there is one (Name, Instrument, Grade). One name per line also works.','aria-label':'Pasted names for '+(pg.heading||'this class list')});
     const read=replace=>{const got=Roster.fromText(ta.value,pg.heading||'Class List').flatMap(g=>g.members);
@@ -1247,4 +1266,4 @@ async function prepare(){
 }
 return{isOpen:studioOpen,openHome,openEditor,closeEditor,prepare};
 };
-window.ConcertStudio.build='acaa685f2b';
+window.ConcertStudio.build='6df38c247b';

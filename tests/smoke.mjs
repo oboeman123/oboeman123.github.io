@@ -77,6 +77,17 @@ const tab=async(p,n)=>{await p.locator('[role=tab]').nth(n-1).click();await p.wa
       await p.locator('.ens').first().locator('button:has-text("Add to this list")').click();await p.waitForTimeout(300);
       const after=await p.locator('.ens .badge').first().textContent();
       assert(parseInt(after)===parseInt(before)+2,`expected 2 more students: ${before} -> ${after}`);noErrors(p);await c.close()});
+    await check('class lists: combine two lists into one',async()=>{
+      const c=await ctx(),p=await page(c);await newProgram(p);await tab(p,4);
+      const counts=()=>p.evaluate(()=>[...document.querySelectorAll('.ens')].map(e=>parseInt(e.querySelector('.badge').textContent)));
+      const before=await counts();assert(before.length>=3,'sample should have 3 lists');
+      await p.locator('.ens').first().locator('button:has-text("Combine with another list")').click();
+      await p.locator('.clcombine select').selectOption({index:0});await p.locator('.clcombine button:has-text("Combine")').click();await p.waitForTimeout(400);
+      const after=await counts();
+      assert(after.length===before.length-1&&after[0]===before[0]+before[1],`expected ${before[0]}+${before[1]} in one list: ${before} -> ${after}`);
+      await p.locator('.ens').first().locator('button:has-text("Combine with another list")').click();   // again: a student on both lists appears once
+      await p.locator('.clcombine button:has-text("Cancel")').click();
+      noErrors(p);await c.close()});
     await check('print and QR sign start',async()=>{
       const c=await ctx(),p=await page(c);await newProgram(p);await tab(p,8);
       await p.evaluate(()=>{window.print=()=>{window.__printed=(window.__printed||0)+1}});
