@@ -26,7 +26,7 @@ document.body.insertAdjacentHTML('beforeend',`<div class="studio" id="studio" ro
   <div class="s-body" id="sBody"></div>
 </div>
 <div class="toast" id="sToast" role="status" aria-live="polite"></div>`);
-let ACC=store.get(ACC_KEY,null),ACCOUNTS=false,cloudIdx={};
+let ACC=store.get(ACC_KEY,null),ACCOUNTS=true,cloudIdx={};   // sign-in shows unless the service says accounts are off
 let cloudT=0,cloudDirty=false,roomWarned=false;
 function saveDraft(){
   if(!CP.CUR)return;
@@ -1079,4 +1079,4 @@ async function prepare(){
 }
 return{isOpen:studioOpen,openHome,openEditor,closeEditor,prepare};
 };
-window.ConcertStudio.build='fd91c0cbb2';
+window.ConcertStudio.build='dff0af4329';
