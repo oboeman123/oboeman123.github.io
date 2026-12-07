@@ -38,6 +38,7 @@
 .s-brand h2{margin:0;font:700 23px/1.05 'Cormorant Garamond',Georgia,serif;color:#f3d798;letter-spacing:.01em}
 .s-brand p{margin:3px 0 0;font-size:13px;color:#97a3bd}
 .s-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.saved.off{background:#3a2a10;color:#f0c674;border-color:#6b5020}
 .saved{font-size:13px;font-weight:600;padding:5px 11px;border-radius:999px;background:#10301e;color:#7ed79b;border:1px solid #1d5634;white-space:nowrap}
 .saved.busy{background:#2b2512;color:#e8cb73;border-color:#5b4a1c}
 .sbtn{display:inline-flex;align-items:center;gap:8px;border:1px solid #2b3755;background:#17203a;color:#e6eaf3;border-radius:10px;padding:9px 14px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;text-decoration:none}

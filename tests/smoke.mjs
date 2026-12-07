@@ -105,6 +105,26 @@ const tab=async(p,n)=>{await p.locator('[role=tab]').nth(n-1).click();await p.wa
       const c=await ctx(),p=await page(c);await p.goto(U+'admin.html');
       await p.locator('input[type=password]').first().fill(ADMIN);await p.keyboard.press('Enter');
       await p.waitForSelector('text=smoke.teacher',{timeout:10000});noErrors(p);await c.close()});
+    await check('two devices: newer copy opens, and edits on both are both kept',async()=>{
+      const A=await ctx(),B=await ctx(),a=await page(A),b=await page(B);
+      const title=p=>p.getByLabel('Concert title').inputValue(),home=async p=>{await p.click('#sHome');await p.waitForTimeout(1200)};
+      const vis=async(p,v)=>{await p.evaluate(v=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>v});document.dispatchEvent(new Event('visibilitychange'))},v);await p.waitForTimeout(1500)};
+      const signIn=async p=>{await p.goto(U);await p.getByLabel('User name or school email').fill('smoke.teacher');await p.getByLabel('Password').fill('smoke-password-1');await p.click('form button:has-text("Sign in")');await p.waitForSelector('.pc h4',{timeout:10000})};
+      const open=async(p,t)=>{await p.locator('.pc',{hasText:t}).first().locator('button:has-text("Open")').click();await p.waitForSelector('[role=tab]');await p.waitForTimeout(500)};
+      await signIn(a);await signIn(b);
+      await open(a,'Smoke Spring');await a.getByLabel('Concert title').fill('Two Dev 1');await a.waitForTimeout(300);await home(a);
+      await b.reload();await b.waitForSelector('.pc h4:has-text("Two Dev 1")');await open(b,'Two Dev 1');const url=b.url().split('#')[0];
+      await open(a,'Two Dev 1');await a.getByLabel('Concert title').fill('Two Dev 2');await a.waitForTimeout(300);await home(a);
+      await b.goto('about:blank');await b.goto(url+'#edit');await b.waitForSelector('[role=tab]');await b.waitForTimeout(2000);
+      assert(await title(b)==='Two Dev 2','reopening showed an older copy: '+await title(b));
+      await B.route(API+'/**',r=>r.abort());await b.getByLabel('Concert title').fill('Two Dev offline B');await b.waitForTimeout(300);await vis(b,'hidden');
+      assert(/this device only/i.test(await b.textContent('#sSaved')),'no warning when the account cannot be reached');
+      await open(a,'Two Dev 2');await a.getByLabel('Concert title').fill('Two Dev 3 A');await a.waitForTimeout(300);await home(a);
+      await B.unroute(API+'/**');await b.waitForTimeout(5500);await vis(b,'visible');
+      assert(await title(b)==='Two Dev 3 A','the newer copy did not open after coming back: '+await title(b));
+      await home(b);const list=await b.evaluate(()=>[...document.querySelectorAll('.pc h4')].map(h=>h.textContent));
+      assert(list.includes('Two Dev offline B (from this device)'),'the offline edit was lost: '+list.join(' | '));
+      noErrors(a);noErrors(b);await A.close();await B.close()});
     await check('nightly backup, then bring back a deleted account and link',async()=>{
       const call=async(action,body={})=>{const r=await fetch(API+'/admin/'+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://localhost:8080'},body:JSON.stringify({...body,admin:ADMIN})});
         const j=await r.json();if(!j.ok)throw new Error(action+': '+j.error);return j};

@@ -8,7 +8,7 @@
 <script>
 /* The editor is in studio.js and studio.css (a teacher's page loads them as it opens; an audience link never does).
    STUDIO_V must match the build line at the end of studio.js: tools/stamp.mjs sets both after either file changes. */
-const STUDIO_V='449857887d';
+const STUDIO_V='acaa685f2b';
 window.__studio=()=>window.__stP||(window.__stP=Promise.all([['link','studio.css'],['script','studio.js']].map(([t,f])=>new Promise((ok,no)=>{
   const e=document.createElement(t);if(t==='link')e.rel='stylesheet';e[t==='link'?'href':'src']=f+'?v='+STUDIO_V;
   e.onload=ok;e.onerror=()=>{e.remove();no(new Error('load'))};document.head.append(e)}))).catch(e=>{window.__stP=null;throw e}));

@@ -37,13 +37,48 @@ function saveDraft(){
   if(ACC){cloudDirty=true;clearTimeout(cloudT);cloudT=setTimeout(cloudSave,45000)}
 }
 async function cloudSave(){
-  clearTimeout(cloudT);if(!ACC||!CP.CUR||!cloudDirty)return;cloudDirty=false;const it=LIB.items[CP.CUR];if(!it)return;
-  try{await callCloud('save',{token:ACC.token,id:CP.CUR,program:CP.cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;it.owner=ACC.user;it.synced=it.updated;saveLib()}
-  catch(e){cloudDirty=e.status!==401}
+  clearTimeout(cloudT);if(!ACC||!CP.CUR||!cloudDirty)return;
+  const id=CP.CUR,cfg=CP.cfg,it=LIB.items[id];if(!it)return;   // kept: going home clears CP.CUR while this runs
+  if(await pullNewer(true,id))return;   // changed on another device since: never write over it
+  if(!cloudDirty&&CP.CUR===id)return;cloudDirty=false;
+  try{await callCloud('save',{token:ACC.token,id,program:cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}});it.cloud=true;it.owner=ACC.user;it.synced=it.updated;saveLib();cloudWarn(false)}
+  catch(e){cloudDirty=e.status!==401;if(cloudDirty){cloudWarn(true);cloudT=setTimeout(cloudSave,60000)}}   // try again in a minute
+}
+/* When the account cannot be reached (no connection, or a school web filter), say so: the changes are only on this device. */
+let cloudOff=false;
+function cloudWarn(on){cloudOff=on;const b=document.getElementById('sSaved');if(!b)return;b.classList.toggle('off',on);
+  if(on){b.textContent='⚠ Saved on this device only';b.title='Your account could not be reached, so other devices do not have these changes yet. It keeps trying.'}else{b.title='';if(!b.classList.contains('busy'))b.textContent='✓ Saved'}}
+/* A program saved on this device may be older than the copy in the account (edited on another device since).
+   Check before it is shown or edited, and when the tab comes back. If both changed, this device's version is kept as a copy. */
+let pulling=null,pulledAt=0;
+function pullNewer(force,id){
+  id=id||CP.CUR;
+  if(!ACC||!id||CP.SLUG||pulling||(!force&&Date.now()-pulledAt<5000))return pulling||Promise.resolve(false);
+  const it=LIB.items[id];if(!it||(it.owner&&it.owner!==ACC.user)||!(it.cloud||cloudIdx[id]))return Promise.resolve(false);
+  pulledAt=Date.now();const cfg0=id===CP.CUR?CP.cfg:store.get(PKEY(id),null);
+  return pulling=(async()=>{
+    try{
+      const j=await callCloud('list',{token:ACC.token}),f={};j.programs.forEach(x=>f[x.id]=x);cloudIdx=f;
+      /* changed elsewhere: the account's copy is newer than the one this device last saved or opened */
+      const c=f[id],base=it.synced!=null?it.synced:(it.updated||0);if(!c||(c.updated||0)<=base)return false;
+      const d=(await callCloud('load',{token:ACC.token,id})).program;
+      const mine=(cloudDirty&&(id===CP.CUR||!CP.CUR))||(it.synced!=null&&(it.updated||0)>(it.synced||0));   // changes here that never reached the account
+      if(mine&&cfg0){const nid=newId(),t=(it.title||'Untitled')+' (from this device)';store.set(PKEY(nid),cfg0);
+        const m=LIB.items[nid]={id:nid,slug:'',title:t,updated:Date.now(),date:it.date,art:it.art,color:it.color};
+        callCloud('save',{token:ACC.token,id:nid,program:cfg0,meta:{title:t,slug:'',updated:m.updated,date:m.date,art:m.art==='custom'?'':m.art,color:m.color}}).then(()=>{m.cloud=true;m.owner=ACC.user;m.synced=m.updated;saveLib();if(homeMode)renderHome(true)}).catch(()=>{})}
+      store.set(PKEY(id),d);Object.assign(it,{title:c.title||it.title,slug:c.slug||'',updated:c.updated,synced:c.updated,date:c.date||'',art:c.art||it.art,color:c.color||it.color,cloud:true,owner:ACC.user});saveLib();
+      clearTimeout(cloudT);cloudDirty=false;cloudWarn(false);
+      if(id===CP.CUR){CP.cfg=normalize(d);pending=null;applyTheme();FX.configure(CP.cfg.anim);
+        if(studioOpen()&&!homeMode){bookDirty=true;renderEditor()}else if(!homeMode)rebuild()}
+      if(homeMode)renderHome(true);
+      toast((id===CP.CUR?'Opened the newer version from your account.':'Your account had a newer version of “'+(c.title||'a program')+'”.')+(mine?' Changes made on this device are kept as a separate copy in My programs.':''));
+      return true;
+    }catch(e){return false}finally{pulling=null}
+  })();
 }
 addEventListener('pagehide',()=>{if(!CP.SLUG)flushSave();if(cloudDirty&&ACC&&CP.CUR&&navigator.sendBeacon){try{const it=LIB.items[CP.CUR];navigator.sendBeacon(CONF.publishEndpoint.replace(/\/+$/,'')+'/save',new Blob([JSON.stringify({token:ACC.token,id:CP.CUR,program:CP.cfg,meta:{title:it.title,slug:it.slug||'',updated:it.updated,date:it.date,art:it.art==='custom'?'':it.art,color:it.color}})],{type:'text/plain'}))}catch(e){}}});
 /* Phones often close a backgrounded tab without pagehide: save when the page is hidden. */
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&!CP.SLUG){flushSave();cloudSave()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&!CP.SLUG){flushSave();cloudSave()}else if(document.visibilityState==='visible'&&!homeMode)pullNewer()});
 
 /* =====================================================================
    PROGRAM STUDIO (editor)
@@ -65,7 +100,7 @@ const sbtn=(label,fn,o={})=>{const b=el('button',{type:'button',class:'sbtn'+(o.
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const sameName=(a,b)=>{a=norm(a);b=norm(b);return!!a&&!!b&&(a===b||a.includes(b)||b.includes(a))};
 function toast(msg){const t=$('#sToast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
-function setSaved(ok){const b=$('#sSaved');b.textContent=ok?'✓ Saved':'Saving…';b.classList.toggle('busy',!ok)}
+function setSaved(ok){const b=$('#sSaved');b.classList.toggle('busy',!ok);if(cloudOff&&ok)return cloudWarn(true);b.textContent=ok?'✓ Saved':'Saving…'}
 function rebuild(){
   bookDirty=false;applyTheme();if(CP.leaves.length)buildBook();else layout();
   state.rest=clamp(state.rest,0,maxRest());state.t=state.rest;state.v=0;applyT();updateUI();
@@ -1075,8 +1110,9 @@ async function prepare(){
     if(ACC){try{const j=await callCloud('load',{token:ACC.token,id:CP.CUR});store.set(PKEY(CP.CUR),j.program);LIB.items[CP.CUR]=Object.assign({id:CP.CUR},j.meta||{},{cloud:true});saveLib();CP.cfg=normalize(j.program)}catch(e){CP.CUR=''}}
     else CP.CUR='';
   }
+  else if(CP.CUR&&ACC)await Promise.race([pullNewer(true),new Promise(r=>setTimeout(r,4000))]);   // a newer copy from another device
   if(CONF.publishEndpoint)fetch(CONF.publishEndpoint.replace(/\/+$/,'')+'/status').then(r=>r.json()).then(j=>{ACCOUNTS=!!j.accounts;if(homeMode)renderHome()}).catch(()=>{});
 }
 return{isOpen:studioOpen,openHome,openEditor,closeEditor,prepare};
 };
-window.ConcertStudio.build='dff0af4329';
+window.ConcertStudio.build='301da6fb7d';
