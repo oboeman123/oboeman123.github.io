@@ -64,8 +64,12 @@ const tab=async(p,n)=>{await p.locator('[role=tab]').nth(n-1).click();await p.wa
       assert(await p.locator('.lensum li').count()>=1,'no summary of things to check');
       await p.getByLabel('Link name').fill('smoke-test');await p.getByLabel('Access code').fill(ACCESS);
       await p.click('label.check:has-text("I understand")');await p.click('button:has-text("Publish program")');
-      await p.waitForSelector('text=Print a QR sign',{timeout:10000});
-      pubUrl=await p.locator('a.linkbox').getAttribute('href');noErrors(p);
+      await p.waitForSelector('.pview .poster .face .ttl',{timeout:10000});
+      pubUrl=await p.locator('a.linkbox').getAttribute('href');
+      await p.evaluate(()=>{window.print=()=>{window.__printed=1}});await p.locator('.pblock button:has-text("Print poster")').click();
+      await p.waitForFunction(()=>window.__printed&&document.querySelector('#printRoot .poster .pimg img'),null,{timeout:10000});
+      if(process.env.POSTER_PDF){await p.emulateMedia({media:'print'});await p.pdf({path:process.env.POSTER_PDF,width:'8.5in',height:'11in',printBackground:true,preferCSSPageSize:true});await p.emulateMedia({media:'screen'})}
+      await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));noErrors(p);
       const q=await page(c);await q.goto(pubUrl);await q.waitForFunction(()=>document.querySelectorAll('.leaf').length>0,null,{timeout:15000});
       assert(/many many friends/.test(await q.evaluate(()=>document.querySelector('.leaf').innerText)),'the published program shows old text');
       noErrors(q);await c.close()});

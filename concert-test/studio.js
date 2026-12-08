@@ -950,7 +950,7 @@ function shareCard(){
       if(!ACC)try{localStorage.setItem('concert-program-code',code.value.trim())}catch(e){}
       if(j.key)setPub(k,{key:j.key,at:Date.now()});
       it.slug=k;saveDraft();cloudDirty=!!ACC;await cloudSave();
-      toast(live?'Updated. Families see the changes right away.':'Published! Your link is ready to share.');renderEditor();
+      toast(live?'Updated. Families see the changes right away.':'Published! Your link and lobby poster are ready.');renderEditor();
     }catch(e){err.textContent=e.message;btn.disabled=false;btn.querySelector('span').textContent=label}
   },{icon:'ul',cls:'gold'});
   c.append(grid(el('div',{class:'fld'},el('label',{for:nid},'Link name'),pre?el('div',{class:'slugrow'},el('span',{class:'pre',title:'Your user name keeps your links unique'},pre),nm):nm,prev),
@@ -962,10 +962,10 @@ function shareCard(){
     drawQR(url,360).then(cv=>qb.append(cv)).catch(()=>qb.append(el('span',{class:'note',style:'color:#333'},'QR code could not load.')));
     const dl=sbtn('Download QR code',async()=>{try{const cv=await drawQR(url,1200);const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=live+'-qr.png';document.body.append(a);a.click();a.remove()}catch(e){toast('QR code could not load.')}},{icon:'dl',cls:'sm'});
     const side=el('div',{style:'display:grid;gap:12px;min-width:0'},el('span',{class:'lab'},'Your link'),el('a',{class:'linkbox',href:url,target:'_blank',rel:'noopener'},url),
-      el('div',{class:'addbar'},sbtn('Copy link',()=>copyText(url,'Link copied.'),{icon:'copy',cls:'sm gold'}),dl,sbtn('Print a QR sign',()=>printSign(url).catch(()=>toast('The QR sign could not be made. Check your internet connection.')),{icon:'dl',cls:'sm'})));
+      el('div',{class:'addbar'},sbtn('Copy link',()=>copyText(url,'Link copied.'),{icon:'copy',cls:'sm gold'}),dl,sbtn('Print poster',()=>printPoster(url).catch(()=>toast('The poster could not be made. Check your internet connection.')),{icon:'dl',cls:'sm'})));
     if(pub&&pub.key)side.append(el('span',{class:'lab'},ACC?'Backup edit code':'Your edit code'),el('div',{class:'row'},el('span',{class:'ekey'},pub.key),sbtn('Copy',()=>copyText(pub.key,'Edit code copied.'),{icon:'copy',cls:'sm'})),
       el('span',{class:'note'},ACC?'Your account already lets you edit this anywhere. Keep this code as a backup.':'Save this code somewhere safe. You need it, with the link name, to change this program from another computer or browser. Or create an account on the My programs screen.'));
-    c.append(el('div',{class:'share-out'},qb,side));
+    c.append(el('div',{class:'share-out'},qb,side),posterBlock(url));
     c.append(el('div',{class:'foot'},el('span',{class:'note'},'Taking it offline deletes it from the website. Your copy stays in My programs.'),
       sbtn('Take program offline',()=>confirmTwice('unpub','Tap again to remove this program from the website.',async()=>{try{await takeOffline(live);it.slug='';saveDraft();cloudDirty=!!ACC;await cloudSave();toast('The program is offline.');renderEditor()}catch(e){toast(e.message)}}),{cls:'sm danger'})));
   }
@@ -1192,6 +1192,29 @@ function printCard(){
     note,el('div',{class:'addbar'},sbtn('Print or save as PDF',()=>runPrint(printSheets(pageList()),'11in 8.5in').catch(()=>toast('Printing could not start.')),{icon:'dl',cls:'gold'})));
   return c;
 }
+/* Poster: the program's own cover, with a big QR code and the link under it. Made from the program, so it is always up to date. */
+async function posterNode(url){
+  const cv=await drawQR(url,1000),img=el('img',{alt:'QR code',src:cv.toDataURL('image/png')});
+  const f=el('div',{class:'face front'});f.innerHTML=renderPage({type:'cover'},0);
+  const p=el('div',{class:'poster'},el('div',{class:'pcov'},f),
+    el('div',{class:'pqr'},el('div',{class:'pimg'},img),el('div',{class:'ptx'},
+      el('p',{class:'ps'},'Scan for tonight’s program'),el('p',{class:'pn'},'Point your phone’s camera at the code. No app needed.'),
+      el('p',{class:'pu'},url.replace(/^https?:\/\//,'')))));
+  await new Promise(r=>{if(img.complete)r();else img.onload=img.onerror=r});
+  return p;
+}
+function printPoster(url){return posterNode(url).then(p=>runPrint([[p]],'8.5in 11in','qrprint'))}
+function posterBlock(url){
+  const F=FONTS[CP.cfg.font]||FONTS.classic,view=el('div',{class:'pview',style:`--display:${F.display};--body:${F.body};--dscale:${F.scale}`});
+  posterNode(url).then(p=>{view.append(p);const fit=()=>{if(view.isConnected)fitIn(view)};requestAnimationFrame(fit);setTimeout(fit,300);if(document.fonts)document.fonts.ready.then(fit)})
+    .catch(()=>view.append(el('span',{class:'note',style:'padding:10px;display:block;color:#333'},'The poster could not load. Check your internet connection.')));
+  const fail=()=>toast('The poster could not be made. Check your internet connection.');
+  return el('div',{class:'pblock'},view,el('div',{style:'display:grid;gap:10px;align-content:start;min-width:0'},
+    el('span',{class:'lab'},'Poster for the lobby'),
+    el('span',{class:'note'},'Made for you from your cover, with the QR code and link. Print it on letter paper, or choose “Save as PDF” in the print window to send to the print shop. It updates when you change the program.'),
+    el('div',{class:'addbar'},sbtn('Print poster',()=>printPoster(url).catch(fail),{icon:'dl',cls:'gold'}),
+      sbtn('Simple QR sign instead',()=>printSign(url).catch(fail),{icon:'dl',cls:'sm'}))));
+}
 async function printSign(url){
   const S=CP.cfg.show,cv=await drawQR(url,1200),img=el('img',{alt:'QR code',src:cv.toDataURL('image/png')});
   const line=whenLine(S);
@@ -1267,4 +1290,4 @@ async function prepare(){
 }
 return{isOpen:studioOpen,openHome,openEditor,closeEditor,prepare};
 };
-window.ConcertStudio.build='4486ea5deb';
+window.ConcertStudio.build='93ba996a53';
