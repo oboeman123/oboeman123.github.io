@@ -950,7 +950,7 @@ function shareCard(){
       el('div',{class:'addbar'},sbtn('Copy link',()=>copyText(url,'Link copied.'),{icon:'copy',cls:'sm gold'}),dl));
     if(pub&&pub.key)side.append(el('span',{class:'lab'},ACC?'Backup edit code':'Your edit code'),el('div',{class:'row'},el('span',{class:'ekey'},pub.key),sbtn('Copy',()=>copyText(pub.key,'Edit code copied.'),{icon:'copy',cls:'sm'})),
       el('span',{class:'note'},ACC?'Your account already lets you edit this anywhere. Keep this code as a backup.':'Save this code somewhere safe. You need it, with the link name, to change this program from another computer or browser. Or create an account on the My programs screen.'));
-    c.append(el('div',{class:'share-out'},qb,side),posterBlock(url));
+    c.append(el('div',{class:'share-out'},qb,side),posterBlock(url,live));
     c.append(el('div',{class:'foot'},el('span',{class:'note'},'Taking it offline deletes it from the website. Your copy stays in My programs.'),
       sbtn('Take program offline',()=>confirmTwice('unpub','Tap again to remove this program from the website.',async()=>{try{await takeOffline(live);it.slug='';saveDraft();cloudDirty=!!ACC;await cloudSave();toast('The program is offline.');renderEditor()}catch(e){toast(e.message)}}),{cls:'sm danger'})));
   }
@@ -973,27 +973,75 @@ async function runPrint(sheets,size,cls){
   window.print();
   setTimeout(()=>{if(!matchMedia('print').matches&&document.body.classList.contains('printing')&&!/iPhone|iPad|Android/i.test(navigator.userAgent))done()},1500);   // browsers that never send afterprint
 }
-/* Poster: the program's own cover, with a big QR code and the link under it. Made from the program, so it is always up to date. */
-async function posterNode(url){
-  const cv=await drawQR(url,1000),img=el('img',{alt:'QR code',src:cv.toDataURL('image/png')});
-  const f=el('div',{class:'face front'});f.innerHTML=renderPage({type:'cover'},0);
-  const p=el('div',{class:'poster'},el('div',{class:'pcov'},f),
-    el('div',{class:'pqr'},el('div',{class:'pimg'},img),el('div',{class:'ptx'},
-      el('p',{class:'ps'},'Scan for tonight’s program'),el('p',{class:'pn'},'Point your phone’s camera at the code. No app needed.'),
-      el('p',{class:'pu'},url.replace(/^https?:\/\//,'')))));
-  await new Promise(r=>{if(img.complete)r();else img.onload=img.onerror=r});
-  return p;
+/* Poster: one 8 x 10 inch picture (300 dots per inch) made from the program: the cover art, the title and date,
+   and a big QR code. The same picture is shown, printed and saved, so what you see is what you get. */
+const PW=2400,PH=3000,DPI=300;
+function wrapText(x,text,maxW,lines){const words=String(text||'').split(/\s+/).filter(Boolean),out=[];let cur='';
+  words.forEach(w=>{const t=cur?cur+' '+w:w;if(cur&&x.measureText(t).width>maxW){out.push(cur);cur=w}else cur=t});if(cur)out.push(cur);
+  return out.length<=lines&&out.every(l=>x.measureText(l).width<=maxW)?out:null}
+function fitText(x,text,font,size,min,maxW,lines){for(let s=size;s>=min;s-=4){x.font=font(s);const r=wrapText(x,text,maxW,lines);if(r)return{s,lines:r}}
+  x.font=font(min);return{s:min,lines:wrapText(x,text,maxW,99)||[text]}}
+const posterImg=src=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src});
+function rrect(x,X,Y,W,H,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath()}
+async function posterCanvas(url){
+  const cfg=CP.cfg,S=cfg.show,F=FONTS[cfg.font]||FONTS.classic,css=getComputedStyle(document.documentElement);
+  const cover=(css.getPropertyValue('--cover')||'#13304f').trim(),accent=(css.getPropertyValue('--accent')||cover).trim();
+  const a=coverById(cfg.coverArt),art=a?await posterImg(a.src||'covers/'+a.id+'.jpg').catch(()=>null):null;
+  const qr=await drawQR(url,1200);
+  const D=s=>`500 ${Math.round(s*F.scale)}px ${F.display}`,B=(s,w)=>`${w||400} ${s}px ${F.body}`,BI=s=>`italic 400 ${s}px ${F.body}`;
+  if(document.fonts){try{await Promise.all([document.fonts.load(D(100)),document.fonts.load(B(60)),document.fonts.load(B(60,600)),document.fonts.load(BI(60))])}catch(e){}}
+  const cv=document.createElement('canvas');cv.width=PW;cv.height=PH;const x=cv.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,PW,PH);
+  x.fillStyle=cover;x.globalAlpha=.07;x.fillRect(0,0,PW,PH);x.globalAlpha=1;
+  const bw=36;x.lineWidth=bw;x.strokeStyle=cover;x.strokeRect(bw/2+60,bw/2+60,PW-bw-120,PH-bw-120);   // border, inside a white edge for printers that cannot print to the edge
+  const M=170;let top=M+20;
+  /* the cover, small, with the title and date beside it */
+  const cw=art?860:0,ch=art?Math.round(cw*1.4):0,tx=art?M+cw+110:M,tw=PW-M-tx;
+  if(art){x.save();x.shadowColor='rgba(0,0,0,.3)';x.shadowBlur=40;x.shadowOffsetY=14;rrect(x,M,top,cw,ch,14);x.fillStyle='#ddd';x.fill();x.restore();
+    x.save();rrect(x,M,top,cw,ch,14);x.clip();const r=Math.max(cw/art.width,ch/art.height),w=art.width*r,h=art.height*r;x.drawImage(art,M+(cw-w)/2,top+(ch-h)/2,w,h);x.restore()}
+  const block=[];
+  if(S.ensemble){const ef=fitText(x,S.ensemble.toUpperCase(),s=>B(s,600),58,36,tw-6*S.ensemble.length,2);block.push({font:B(ef.s,600),color:accent,lines:ef.lines,lh:Math.round(ef.s*1.3),sp:1})}
+  const T=fitText(x,S.title||'Concert Program',D,210,110,tw,3);block.push({font:D(T.s),color:cover,lines:T.lines,lh:Math.round(T.s*F.scale*1.08),gap:30});
+  if(S.subtitle){const t=fitText(x,S.subtitle,BI,66,46,tw,3);block.push({font:BI(t.s),color:'#333',lines:t.lines,lh:Math.round(t.s*1.3),gap:30})}
+  const when=[whenLine(S),S.venue].filter(Boolean);
+  when.forEach((w,i)=>{const t=fitText(x,w,s=>B(s,600),64,44,tw,2);block.push({font:B(t.s,600),color:'#222',lines:t.lines,lh:Math.round(t.s*1.3),gap:i?6:44})});
+  if(S.dirName){const dn=[S.dirHonor,S.dirName].filter(Boolean).join(' ')+(S.dirRole?', '+S.dirRole:'');const t=fitText(x,dn,BI,58,42,tw,2);block.push({font:BI(t.s),color:'#333',lines:t.lines,lh:Math.round(t.s*1.3),gap:40})}
+  const bh=block.reduce((s,b)=>s+(b.gap||0)+b.lines.length*b.lh,0),areaH=art?ch:bh;
+  let y=top+Math.max(0,(areaH-bh)/2);x.textBaseline='top';x.textAlign=art?'left':'center';const ax=art?tx:PW/2;
+  block.forEach(b=>{y+=b.gap||0;x.font=b.font;x.fillStyle=b.color;if('letterSpacing'in x)x.letterSpacing=b.sp?'6px':'0px';
+    b.lines.forEach(l=>{x.fillText(l,ax,y);y+=b.lh})});
+  if('letterSpacing'in x)x.letterSpacing='0px';
+  top+=Math.max(areaH,bh)+150;
+  /* the call to scan, and the code */
+  x.textAlign='center';const H=fitText(x,'Scan for tonight’s program',D,150,90,PW-2*M,1);x.font=D(H.s);x.fillStyle=cover;x.fillText(H.lines[0],PW/2,top);top+=Math.round(H.s*F.scale*1.15)+60;
+  const note='Point your phone’s camera at the code. No app needed.',noteH=70,q=Math.min(1080,PH-M-40-noteH-60-top);
+  x.fillStyle='#fff';rrect(x,(PW-q)/2-30,top-30,q+60,q+60,30);x.fill();
+  x.imageSmoothingEnabled=false;x.drawImage(qr,(PW-q)/2,top,q,q);x.imageSmoothingEnabled=true;top+=q+70;
+  x.font=B(56);x.fillStyle='#333';x.fillText(note,PW/2,top);
+  return cv;
 }
-function printPoster(url){return posterNode(url).then(p=>runPrint([[p]],'8.5in 11in','qrprint'))}
-function posterBlock(url){
-  const F=FONTS[CP.cfg.font]||FONTS.classic,view=el('div',{class:'pview',style:`--display:${F.display};--body:${F.body};--dscale:${F.scale}`});
-  posterNode(url).then(p=>{view.append(p);const fit=()=>{if(view.isConnected)fitIn(view)};requestAnimationFrame(fit);setTimeout(fit,300);if(document.fonts)document.fonts.ready.then(fit)})
-    .catch(()=>view.append(el('span',{class:'note',style:'padding:10px;display:block;color:#333'},'The poster could not load. Check your internet connection.')));
-  const fail=()=>toast('The poster could not be made. Check your internet connection.');
+
+function printPoster(cv){const img=el('img',{alt:'Poster',src:cv.toDataURL('image/png')});
+  return new Promise(r=>{if(img.complete)r();else img.onload=img.onerror=r}).then(()=>runPrint([[img]],'8in 10in','posterprint'))}
+function savePoster(blob,name){
+  const file=typeof File==='function'?new File([blob],name,{type:'image/png'}):null;
+  if(file&&/iPhone|iPad|Android|Macintosh/.test(navigator.userAgent)&&'ontouchend'in document&&navigator.canShare&&navigator.canShare({files:[file]}))
+    return navigator.share({files:[file]}).catch(e=>{if(!e||e.name!=='AbortError')download()});   // iPad and phones: Save Image, Save to Files, AirDrop, Print
+  download();
+  function download(){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('Poster saved to your downloads.')}
+}
+function posterBlock(url,slug){
+  const view=el('div',{class:'pview'}),fail=()=>toast('The poster could not be made. Check your internet connection.');
+  let cv=null,blob=null;const name=(slug||'concert')+'-poster.png';
+  const ready=posterCanvas(url).then(c=>{cv=c;c.setAttribute('role','img');c.setAttribute('aria-label','Poster preview');view.append(c);
+    return new Promise(r=>c.toBlob(b=>{blob=b;r()},'image/png'))});
+  ready.catch(()=>view.append(el('span',{class:'note',style:'padding:10px;display:block;color:#333'},'The poster could not load. Check your internet connection.')));
+  const extra=typeof printSign==='function'?[sbtn('Simple QR sign instead',()=>printSign(url).catch(fail),{icon:'dl',cls:'sm'})]:[];
   return el('div',{class:'pblock'},view,el('div',{style:'display:grid;gap:10px;align-content:start;min-width:0'},
     el('span',{class:'lab'},'Poster for the lobby'),
-    el('span',{class:'note'},'Made for you from your cover, with the QR code and link. Print it on letter paper, or choose “Save as PDF” in the print window to send to the print shop. It updates when you change the program.'),
-    el('div',{class:'addbar'},sbtn('Print poster',()=>printPoster(url).catch(fail),{icon:'dl',cls:'gold'}))));
+    el('span',{class:'note'},'Made for you from your program: an 8 by 10 inch poster with a big QR code. Print it, or save it as a picture to send to the print shop or print as an 8 by 10.'),
+    el('div',{class:'addbar'},sbtn('Print poster',()=>ready.then(()=>printPoster(cv)).catch(fail),{icon:'dl',cls:'gold'}),
+      sbtn('Save poster',()=>{if(blob)savePoster(blob,name);else ready.then(()=>savePoster(blob,name)).catch(fail)},{icon:'dl',cls:'gold'}),...extra)));
 }
 async function takeOffline(k){const p=getPubs()[k];await callCloud('delete',{slug:k,token:ACC?ACC.token:undefined,key:p?p.key:''});setPub(k,null)}
 
@@ -1174,4 +1222,4 @@ async function prepare(){
 }
 return{isOpen:studioOpen,openHome,openEditor,closeEditor,prepare};
 };
-window.ConcertStudio.build='61ecae0504';
+window.ConcertStudio.build='e1488e7172';
